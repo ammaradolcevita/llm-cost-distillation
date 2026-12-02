@@ -1,0 +1,40 @@
+# --- secrets ---
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+.aws/
+
+# --- model weights and training output (large; downloaded or produced locally) ---
+models/
+adapters/
+*.safetensors
+*.gguf
+*.bin
+*.npz
+*.pt
+
+# --- personal workspace files (in case they get copied inside) ---
+obsidian/
+private/
+notes/
+/CLAUDE.md
+/PLAN.md
+/PROGRESS.md
+
+# --- Python ---
+__pycache__/
+*.pyc
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+dist/
+build/
+*.egg-info/
+
+# --- system ---
+.DS_Store
+.idea/
+.vscode/
