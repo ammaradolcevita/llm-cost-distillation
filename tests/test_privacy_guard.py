@@ -63,7 +63,7 @@ def test_blocks_secrets_inside_files(tmp_path, content):
     "filename, content",
     [
         ("distill/run.py", "print('hello')\n"),
-        ("data/t1_test.jsonl", '{"message": "Need 500 A5 flyers", "intent": "new_order"}\n'),
+        ("data/record_test.jsonl", '{"message": "lunch 12,50 at Cafe De Pijp", "category": "eating_out"}\n'),
         (".env.example", "ANTHROPIC_API_KEY=\n"),
         ("README.md", "# llm-cost-distillation\n"),
     ],
