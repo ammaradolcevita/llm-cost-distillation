@@ -3,6 +3,7 @@
     uv run distill --version
     uv run distill show-config
     uv run distill make-ledgers        # fake people -> data/ledgers/<person>.duckdb
+    uv run distill check-calibration   # compare their spending mix with Eurostat
 
 Later steps add subcommands here (cases, run, score, report).
 """
@@ -48,6 +49,24 @@ def make_ledgers(out_dir: Path = LEDGER_DIR) -> None:
         )
 
 
+def check_calibration() -> int:
+    from distill.data.calibration import check_person, load_calibration, problems
+    from distill.data.ledger import generate
+    from distill.data.people import PEOPLE
+
+    cfg, cal = load_data_config(), load_calibration()
+    print(f"Share of non-housing spending: ours / Eurostat {cal.source['dataset']} "
+          f"{cal.source['year']} (allowed {cal.band[0]}-{cal.band[1]}x)")  # fmt: skip
+    found = []
+    for person in PEOPLE:
+        check = check_person(generate(person, cfg.seed, cfg.start_date, cfg.months), cal)
+        cells = "  ".join(f"{g.group} {g.ours:4.0%}/{g.eurostat:3.0%}" for g in check.groups)
+        print(f"  {check.person:<7} {check.country}  housing {check.housing_ours:3.0%}  {cells}")
+        found += problems(check, cal.band)
+    print("\n".join(["Outside the band:", *found]) if found else "All people within the band.")
+    return 1 if found else 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="distill",
@@ -59,12 +78,15 @@ def main(argv: list[str] | None = None) -> int:
     sub = parser.add_subparsers(dest="command")
     sub.add_parser("show-config", help="print the loaded settings from configs/")
     sub.add_parser("make-ledgers", help="generate the fake people's ledgers (data/ledgers/)")
+    sub.add_parser("check-calibration", help="compare spending mix with Eurostat shares")
 
     args = parser.parse_args(argv)
     if args.command == "show-config":
         show_config()
     elif args.command == "make-ledgers":
         make_ledgers()
+    elif args.command == "check-calibration":
+        return check_calibration()
     else:
         parser.print_help()
     return 0
