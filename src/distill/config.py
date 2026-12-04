@@ -5,6 +5,7 @@ editing Python. A typo in a file (a missing field, a text where a number
 should be) fails loudly here, before any run starts.
 """
 
+from datetime import date
 from pathlib import Path
 
 import yaml
@@ -21,6 +22,7 @@ class DataConfig(BaseModel):
     seed: int
     train_people: int = Field(gt=0)
     test_people: int = Field(gt=0)
+    start_date: date
     months: int = Field(gt=0)
     currency: str
 
