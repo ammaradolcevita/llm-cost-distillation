@@ -1,0 +1,56 @@
+# Calibration targets: how households really split their spending.
+#
+# Source: Eurostat, Household Budget Survey 2020, "Structure of consumption expenditure
+# by COICOP consumption purpose" (dataset HBS_STR_T211), per mille of total consumption
+# expenditure, all households. Data last updated by Eurostat on 2025-10-15.
+# https://ec.europa.eu/eurostat/databrowser/view/HBS_STR_T211/default/table
+#
+# COICOP = the UN's standard list of spending purposes (CP01 food, CP07 transport...).
+# `distill check-calibration` compares every persona's spending mix with these numbers.
+source:
+  dataset: HBS_STR_T211
+  year: 2020
+  unit: per mille of total consumption expenditure
+  url: https://ec.europa.eu/eurostat/databrowser/view/HBS_STR_T211/default/table
+
+# Which of our categories belong to which COICOP group. Categories not listed here
+# (gifts, other) are not compared.
+coicop_of:
+  groceries: CP01          # food and non-alcoholic beverages
+  clothes: CP03            # clothing and footwear
+  rent: CP04               # housing, water, electricity, gas
+  utilities: CP04
+  household: CP05          # furnishings, household equipment
+  electronics: CP05
+  health: CP06
+  public_transport: CP07   # transport
+  taxi: CP07
+  car: CP07
+  flights: CP07
+  subscriptions: CP08_09   # communications + recreation and culture (merged: our
+  sport: CP08_09           #   "subscriptions" mixes phone plans and streaming)
+  entertainment: CP08_09
+  eating_out: CP11         # restaurants and hotels
+  coffee: CP11
+  hotels: CP11
+
+# Per mille, Eurostat HBS 2020. CP08_09 = CP08 + CP09.
+countries:
+  NL: {CP01: 116, CP03: 36, CP04: 307, CP05: 59, CP06: 15, CP07: 103, CP08_09: 109, CP11: 43}
+  DE: {CP01: 112, CP03: 43, CP04: 314, CP05: 49, CP06: 41, CP07: 135, CP08_09: 133, CP11: 60}
+  ES: {CP01: 170, CP03: 37, CP04: 356, CP05: 43, CP06: 37, CP07: 102, CP08_09: 77, CP11: 65}
+  BE: {CP01: 159, CP03: 34, CP04: 318, CP05: 67, CP06: 51, CP07: 97, CP08_09: 96, CP11: 44}
+  PT: {CP01: 129, CP03: 16, CP04: 392, CP05: 46, CP06: 39, CP07: 121, CP08_09: 71, CP11: 86}
+
+country_of:
+  lena: NL
+  jonas: DE
+  sofia: ES
+  pieter: BE
+  marta: PT
+  tom: NL
+
+# Our people are young single renters in cities, not the average household, so their
+# mix may differ from the national average, but only within this band:
+# share of non-housing spending between 1/3 and 3 times the Eurostat share.
+band: [0.33, 3.0]
