@@ -51,6 +51,7 @@ tests/         pytest tests (never call paid APIs)
 uv sync                      # install exact package versions from uv.lock
 uv run distill --version     # the command-line tool
 uv run distill show-config   # print the settings from configs/
+uv run distill make-ledgers  # build the 6 fake ledgers (data/ledgers/*.duckdb, seeded, ~2 s)
 uv run ruff check .          # lint
 uv run pytest                # tests
 ```

@@ -36,3 +36,13 @@ def test_cli_version(capsys):
         main(["--version"])
     assert exit_info.value.code == 0
     assert "distill" in capsys.readouterr().out
+
+
+def test_cli_make_ledgers(tmp_path, capsys, monkeypatch):
+    import distill.cli as cli
+
+    monkeypatch.setattr(cli, "LEDGER_DIR", tmp_path)
+    cli.make_ledgers(tmp_path)
+    out = capsys.readouterr().out
+    assert "lena" in out and "tom" in out
+    assert len(list(tmp_path.glob("*.duckdb"))) == 6

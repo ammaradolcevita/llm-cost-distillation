@@ -2,14 +2,18 @@
 
     uv run distill --version
     uv run distill show-config
+    uv run distill make-ledgers        # fake people -> data/ledgers/<person>.duckdb
 
-Later steps add subcommands here (generate, run, score, report).
+Later steps add subcommands here (cases, run, score, report).
 """
 
 import argparse
 from importlib.metadata import version
+from pathlib import Path
 
-from distill.config import load_data_config, load_prices
+from distill.config import CONFIG_DIR, load_data_config, load_prices
+
+LEDGER_DIR = CONFIG_DIR.parent / "data" / "ledgers"
 
 
 def show_config() -> None:
@@ -30,6 +34,20 @@ def show_config() -> None:
         )
 
 
+def make_ledgers(out_dir: Path = LEDGER_DIR) -> None:
+    from distill.data.ledger import make_all  # imported here: only this command needs it
+
+    cfg = load_data_config()
+    print(f"Ledgers (seed {cfg.seed}, {cfg.months} months from {cfg.start_date}) -> {out_dir}")
+    for ledger, path in make_all(cfg.seed, cfg.start_date, cfg.months, out_dir):
+        spend = sum(t.amount for t in ledger.txs if t.kind == "expense")
+        items = sum(len(t.items) for t in ledger.txs)
+        print(
+            f"  {ledger.person.key:<7} {ledger.person.split:<5} {len(ledger.txs):>4} transactions"
+            f"  {items:>5} receipt items  spent EUR {spend:>10,.2f}  {path.name}"
+        )
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="distill",
@@ -40,10 +58,13 @@ def main(argv: list[str] | None = None) -> int:
     )
     sub = parser.add_subparsers(dest="command")
     sub.add_parser("show-config", help="print the loaded settings from configs/")
+    sub.add_parser("make-ledgers", help="generate the fake people's ledgers (data/ledgers/)")
 
     args = parser.parse_args(argv)
     if args.command == "show-config":
         show_config()
+    elif args.command == "make-ledgers":
+        make_ledgers()
     else:
         parser.print_help()
     return 0

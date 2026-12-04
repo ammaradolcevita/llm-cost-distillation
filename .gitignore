@@ -23,6 +23,11 @@ notes/
 /PLAN.md
 /PROGRESS.md
 
+# --- generated data (rebuilt from the seed: uv run distill make-ledgers) ---
+data/ledgers/
+*.duckdb
+*.duckdb.wal
+
 # --- Python ---
 __pycache__/
 *.pyc
