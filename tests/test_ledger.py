@@ -118,7 +118,7 @@ def test_style_rules(built):
     assert any(i.discount_eur > 0 for i in items)
     assert any(i.name_raw.startswith("AH ") for i in items)
     assert {"household", "personal_care"} & {i.group for i in items}
-    assert {i.item_type for i in items} == {"product", "deposit", "bag"}
+    assert {"deposit", "bag", "biscuits", "chocolate"} <= {i.item_type for i in items}
     # "why" notes on non-grocery spending
     assert sum(1 for t in all_txs if t.note and t.category != "groceries") > 50
 
@@ -171,7 +171,8 @@ def test_top_category_rolls_up(built):
 
 def test_trip_tags_visible(built):
     ledger, path = built[0]  # Lena: Valencia
-    r = run_query(path, "SELECT count(*) FROM v_spending WHERE tags = 'trip-valencia'")
+    sql = "SELECT count(*) FROM v_spending WHERE list_contains(tags, 'trip-valencia')"
+    r = run_query(path, sql)
     hidden = sum(1 for t in ledger.txs if t.trip == "valencia-2026-05")
     assert r.rows[0][0] == hidden > 3
 
@@ -179,8 +180,48 @@ def test_trip_tags_visible(built):
 def test_prices_creep_up(built):
     """The same product costs a bit more at the end of the year than at the start."""
     ledger, _ = built[0]
-    milk = [(t.day, i.price_per_unit) for t in ledger.txs for i in t.items
-            if i.name_clean == "semi-skimmed milk 1L"]  # fmt: skip
+    milk = [(t.day, i.price_eur / i.quantity) for t in ledger.txs for i in t.items
+            if i.name_clean == "semi-skimmed milk 1L" and not i.discount_eur]  # fmt: skip
     early = [p for d, p in milk if d < date(2026, 2, 1)]
     late = [p for d, p in milk if d >= date(2026, 9, 1)]
     assert sum(late) / len(late) > sum(early) / len(early)
+
+
+# The exact columns of the real Finance Agent views (its migration 002 and SCHEMA_CARD),
+# so the same SQL runs in both. If Finance Agent changes, this test says what to update.
+FINANCE_AGENT_VIEWS = {
+    "v_spending": ["id", "occurred_at", "day", "account_id", "category_id", "category",
+                   "parent_category", "top_category", "category_kind", "amount_eur",
+                   "merchant", "note", "tags"],
+    "v_income": ["id", "occurred_at", "day", "account_id", "category_id", "category",
+                 "amount_eur", "merchant", "note", "tags"],
+    "v_items": ["id", "transaction_id", "day", "account_id", "category_id", "merchant",
+                "name_raw", "name_clean", "item_type", "quantity", "quantity_unit",
+                "price_eur", "discount_eur", "price_per_unit"],
+    "v_accounts": ["id", "name", "description", "unit", "is_default_expense",
+                   "is_default_income", "is_active"],
+    "v_categories": ["id", "name", "parent", "kind", "description", "aliases", "is_active"],
+}  # fmt: skip
+
+
+@pytest.mark.parametrize("view", sorted(FINANCE_AGENT_VIEWS))
+def test_views_match_finance_agent(built, view):
+    _, path = built[0]
+    r = run_query(path, f"SELECT * FROM {view} LIMIT 1")
+    assert r.columns == FINANCE_AGENT_VIEWS[view]
+
+
+def test_refunds_negative_in_view(built):
+    _, path = built[0]
+    r = run_query(path, "SELECT min(amount_eur) FROM v_spending")
+    assert r.rows[0][0] < 0
+    r = run_query(path, "SELECT count(*) FROM v_spending WHERE category_kind = 'structural'")
+    assert r.rows[0][0] >= 13  # at least rent every month
+
+
+def test_account_names_need_a_join(built):
+    _, path = built[0]
+    sql = """SELECT a.name, count(*) FROM v_spending s JOIN v_accounts a ON a.id = s.account_id
+             GROUP BY 1 ORDER BY 1"""
+    r = run_query(path, sql)
+    assert [row[0] for row in r.rows] == ["Cash", "Credit card", "Main account"]

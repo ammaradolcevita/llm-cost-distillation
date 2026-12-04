@@ -55,6 +55,23 @@ EXPENSE_TREE: dict[str, str | None] = {
 }
 INCOME_CATEGORIES: tuple[str, ...] = ("salary", "freelance", "other_income")
 
+# Shown in v_categories.description (Finance Agent lets Claude read what a category is for).
+CATEGORY_DESCRIPTIONS: dict[str, str] = {
+    "food": "everything to eat and drink", "groceries": "supermarkets and markets",
+    "eating_out": "restaurants, takeaway, bars", "coffee": "coffee and snacks on the go",
+    "home": "the place I live", "rent": "monthly rent", "utilities": "energy and water",
+    "household": "things for the home", "transport": "getting around",
+    "public_transport": "trains, trams, buses, bike share", "taxi": "taxis and ride apps",
+    "car": "fuel, parking, insurance, repairs, rentals", "health": "pharmacy, doctor, dentist",
+    "shopping": "things I buy", "clothes": "clothes and shoes",
+    "electronics": "devices and accessories", "gifts": "presents for others",
+    "leisure": "free time", "sport": "gym, climbing, swimming",
+    "entertainment": "cinema, concerts, events", "subscriptions": "streaming, phone, internet",
+    "travel": "trips away from home", "flights": "plane tickets", "hotels": "places to stay",
+    "other": "anything else", "salary": "monthly pay", "freelance": "paid side work",
+    "other_income": "refunds from the tax office, things I sold",
+}  # fmt: skip
+
 # Train people see set A; test people see set B (same meaning, different words).
 NAME_SETS: dict[str, dict[str, str]] = {
     "A": {

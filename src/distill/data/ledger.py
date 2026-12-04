@@ -22,7 +22,7 @@ from __future__ import annotations
 import calendar
 import random
 from dataclasses import dataclass, field
-from datetime import date, timedelta
+from datetime import date, datetime, time, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
 
@@ -30,6 +30,7 @@ import duckdb
 
 from distill.data.catalog import DEPOSIT_GROUPS, PRODUCTS, Product
 from distill.data.people import (
+    CATEGORY_DESCRIPTIONS,
     EXPENSE_TREE,
     INCOME_CATEGORIES,
     NAME_SETS,
@@ -60,12 +61,11 @@ def money(x: float | Decimal) -> Decimal:
 class Item:
     name_raw: str
     name_clean: str
-    item_type: str  # what kind of receipt line: "product", "deposit" or "bag"
+    item_type: str  # short product type: "milk", "biscuits", "deposit", "bag"
     quantity: Decimal
     quantity_unit: str  # "pcs" or "kg"
-    price_eur: Decimal  # what was paid for this line, after discount
-    discount_eur: Decimal
-    price_per_unit: Decimal  # shelf price per piece or per kg
+    price_eur: Decimal  # line total after discount (the view divides it by quantity)
+    discount_eur: Decimal  # information only: already included in price_eur
     group: str | None = None  # hidden label: "sweets", "meat"... (None for deposit, bag)
 
 
@@ -73,12 +73,12 @@ class Item:
 class Tx:
     day: date
     kind: str  # "expense" or "income"
-    amount: Decimal  # expense: positive; refund: negative (as in Finance Agent)
+    amount: Decimal  # expense: positive; refund: negative (stored as type 'refund')
     merchant: str
     category: str  # category key from people.py, e.g. "eating_out"
     account: str  # account role: main / credit / cash
     note: str | None = None
-    tags: str | None = None  # visible, like in Finance Agent: "trip-valencia"
+    tags: list[str] = field(default_factory=list)  # visible, like Finance Agent: ["trip-valencia"]
     items: list[Item] = field(default_factory=list)
     # hidden labels (never visible to models)
     trip: str | None = None
@@ -225,12 +225,12 @@ class _Gen:
         items = [self.item(day, shop, prod) for prod in products]
         if shop in DEPOSIT_SHOPS:  # bottle deposit lines, as on Dutch and German receipts
             for it in [i for i in items if i.group in DEPOSIT_GROUPS]:
+                deposit = BOTTLE_DEPOSIT * it.quantity
                 items.append(Item("BOTTLE DEPOSIT", "bottle deposit", "deposit", it.quantity,
-                                  "pcs", BOTTLE_DEPOSIT * it.quantity, Decimal("0.00"),
-                                  BOTTLE_DEPOSIT))  # fmt: skip
+                                  "pcs", deposit, Decimal("0.00")))  # fmt: skip
         if self.rng.random() < 0.08:  # forgot the shopping bag
             items.append(Item("CARRIER BAG", "carrier bag", "bag", Decimal(1), "pcs",
-                              Decimal("0.25"), Decimal("0.00"), Decimal("0.25")))  # fmt: skip
+                              Decimal("0.25"), Decimal("0.00")))  # fmt: skip
         total = sum((i.price_eur for i in items), Decimal("0"))
         keep_items = self.rng.random() < g.receipt_chance  # sometimes no receipt was saved
         return Tx(day, "expense", total, shop, "groceries", g.account,
@@ -249,8 +249,8 @@ class _Gen:
             discount = money(gross * Decimal(self.rng.choice(("0.25", "0.35"))))
         brand = HOUSE_BRANDS.get(shop)
         raw = f"{brand} {prod.raw}" if brand and self.rng.random() < 0.3 else prod.raw
-        return Item(raw, prod.clean, "product", qty, unit, gross - discount, discount,
-                    unit_price, group=prod.group)  # fmt: skip
+        return Item(raw, prod.clean, prod.item_type, qty, unit, gross - discount, discount,
+                    group=prod.group)  # fmt: skip
 
     # --- market: cash, a very short note, no items ---
 
@@ -277,21 +277,21 @@ class _Gen:
                 airline, price = t.flight
                 self.add(Tx(t.start - timedelta(days=42), "expense", self.pick_amount(*price),
                             airline, "flights", "credit", note=f"flight to {t.place}",
-                            trip=t.key, tags=tag))  # fmt: skip
+                            trip=t.key, tags=[tag]))  # fmt: skip
             hotel, per_night = t.hotel
             self.add(Tx(t.start, "expense", money(self.rng.uniform(*per_night) * t.nights),
                         hotel, "hotels", "credit", note=f"{t.nights} nights in {t.place}",
-                        trip=t.key, tags=tag))  # fmt: skip
+                        trip=t.key, tags=[tag]))  # fmt: skip
             if t.taxi:
                 company, price = t.taxi
                 self.add(Tx(t.start, "expense", self.pick_amount(*price), company, "taxi",
                             "credit", note=f"taxi from the airport in {t.place}",
-                            trip=t.key, tags=tag))  # fmt: skip
+                            trip=t.key, tags=[tag]))  # fmt: skip
             for i in range(t.nights + 1):
                 for _ in range(self.rng.randint(*t.meals_per_day)):
                     self.add(Tx(t.start + timedelta(days=i), "expense",
                                 self.pick_amount(14, 55), self.rng.choice(t.restaurants),
-                                "eating_out", "credit", trip=t.key, tags=tag))  # fmt: skip
+                                "eating_out", "credit", trip=t.key, tags=[tag]))  # fmt: skip
 
     def events(self) -> None:
         for e in self.p.events:
@@ -325,49 +325,65 @@ def generate(person: Person, seed: int, start: date, months: int) -> Ledger:
 
 # ---------- writing the DuckDB file ----------
 
-# Internal tables (`_`) hold everything, hidden labels included. Models only ever see
-# the five `v_*` views below; the sandbox rejects any other name.
+# The five views copy the real Finance Agent views (its migration 002), column for
+# column, so the same SQL works in both. Internal tables (`_`) hold everything, hidden
+# labels included; models only ever see the `v_*` views (the sandbox rejects other names).
+# Simplifications: no voided rows (status), no transfers/coins (v_movements and
+# v_account_balances are left out, D31); a date without a time is stored at 12:00,
+# as Finance Agent does.
 _SCHEMA = """
-CREATE TABLE _accounts (role TEXT PRIMARY KEY, name TEXT, kind TEXT, currency TEXT,
-                        description TEXT);
-CREATE TABLE _categories (key TEXT PRIMARY KEY, name TEXT, parent_key TEXT, kind TEXT);
-CREATE TABLE _transactions (id INTEGER PRIMARY KEY, date DATE, kind TEXT,
-    amount_eur DECIMAL(10,2), merchant TEXT, category_key TEXT, account_role TEXT, note TEXT,
-    tags TEXT, trip TEXT, true_group TEXT, refund_of INTEGER);
+CREATE TABLE _accounts (id INTEGER PRIMARY KEY, role TEXT, name TEXT, description TEXT,
+    unit TEXT, is_default_expense BOOLEAN, is_default_income BOOLEAN, is_active BOOLEAN);
+CREATE TABLE _categories (id INTEGER PRIMARY KEY, key TEXT, name TEXT, parent_id INTEGER,
+    kind TEXT, description TEXT, aliases TEXT[], is_active BOOLEAN);
+CREATE TABLE _transactions (id INTEGER PRIMARY KEY, occurred_at TIMESTAMP, type TEXT,
+    amount_eur DECIMAL(12,2), account_id INTEGER, category_id INTEGER, merchant TEXT,
+    note TEXT, tags TEXT[],
+    trip TEXT, true_group TEXT, refund_of INTEGER);  -- last three: hidden labels
 CREATE TABLE _items (id INTEGER PRIMARY KEY, transaction_id INTEGER, name_raw TEXT,
-    name_clean TEXT, item_type TEXT, quantity DECIMAL(8,3), quantity_unit TEXT,
-    price_eur DECIMAL(10,2), discount_eur DECIMAL(10,2), price_per_unit DECIMAL(10,2),
-    true_group TEXT);
+    name_clean TEXT, item_type TEXT, quantity DECIMAL(10,3), quantity_unit TEXT,
+    price_eur DECIMAL(12,2), discount_eur DECIMAL(12,2),
+    true_group TEXT);  -- hidden label
 
 CREATE VIEW v_spending AS
-SELECT t.id, t.date, t.amount_eur, t.merchant, c.name AS category,
-       coalesce(p.name, c.name) AS top_category, a.name AS account, t.note, t.tags
+SELECT t.id, t.occurred_at, t.occurred_at::date AS day, t.account_id, t.category_id,
+       c.name AS category, p.name AS parent_category, coalesce(p.name, c.name) AS top_category,
+       c.kind AS category_kind,
+       CASE WHEN t.type = 'refund' THEN -t.amount_eur ELSE t.amount_eur END AS amount_eur,
+       t.merchant, t.note, t.tags
 FROM _transactions t
-JOIN _categories c ON c.key = t.category_key
-LEFT JOIN _categories p ON p.key = c.parent_key
-JOIN _accounts a ON a.role = t.account_role
-WHERE t.kind = 'expense';
+JOIN _categories c ON c.id = t.category_id
+LEFT JOIN _categories p ON p.id = c.parent_id
+WHERE t.type IN ('expense', 'refund') AND c.kind <> 'excluded';
 
 CREATE VIEW v_income AS
-SELECT t.id, t.date, t.amount_eur, t.merchant AS source, c.name AS category,
-       a.name AS account, t.note
+SELECT t.id, t.occurred_at, t.occurred_at::date AS day, t.account_id, t.category_id,
+       c.name AS category, t.amount_eur, t.merchant, t.note, t.tags
 FROM _transactions t
-JOIN _categories c ON c.key = t.category_key
-JOIN _accounts a ON a.role = t.account_role
-WHERE t.kind = 'income';
-
-CREATE VIEW v_items AS
-SELECT i.id, i.transaction_id, t.date, t.merchant, i.name_raw, i.name_clean, i.item_type,
-       i.quantity, i.quantity_unit, i.price_eur, i.discount_eur, i.price_per_unit
-FROM _items i JOIN _transactions t ON t.id = i.transaction_id;
+LEFT JOIN _categories c ON c.id = t.category_id
+WHERE t.type = 'income' AND coalesce(c.kind, 'regular') <> 'excluded';
 
 CREATE VIEW v_accounts AS
-SELECT name, kind, currency, description FROM _accounts;
+SELECT id, name, description, unit, is_default_expense, is_default_income, is_active
+FROM _accounts;
 
 CREATE VIEW v_categories AS
-SELECT c.name, p.name AS parent, c.kind
-FROM _categories c LEFT JOIN _categories p ON p.key = c.parent_key;
+SELECT c.id, c.name, p.name AS parent, c.kind, c.description, c.aliases, c.is_active
+FROM _categories c
+LEFT JOIN _categories p ON p.id = c.parent_id;
+
+CREATE VIEW v_items AS
+SELECT i.id, i.transaction_id, t.occurred_at::date AS day, t.account_id, t.category_id,
+       t.merchant, i.name_raw, i.name_clean, i.item_type, i.quantity, i.quantity_unit,
+       i.price_eur, i.discount_eur,
+       CASE WHEN i.quantity > 0 THEN round(i.price_eur / i.quantity, 4) END AS price_per_unit
+FROM _items i
+JOIN _transactions t ON t.id = i.transaction_id;
 """
+
+# Finance Agent category kinds: structural = counts as spending, not in the forecast.
+STRUCTURAL = {"rent", "travel", "flights", "hotels"}
+NOON = time(12, 0)
 
 
 def write_duckdb(ledger: Ledger, path: Path) -> None:
@@ -376,27 +392,36 @@ def write_duckdb(ledger: Ledger, path: Path) -> None:
     path.unlink(missing_ok=True)
     p = ledger.person
     names = NAME_SETS[p.names]
+    account_id = {role: n for n, role in enumerate(p.accounts, start=1)}
+    keys = [*EXPENSE_TREE, *INCOME_CATEGORIES]
+    category_id = {key: n for n, key in enumerate(keys, start=1)}
     con = duckdb.connect(str(path))
     try:
         con.execute(_SCHEMA)
         con.executemany(
-            "INSERT INTO _accounts VALUES (?, ?, ?, 'EUR', ?)",
-            [(role, a.name, a.kind, a.description) for role, a in p.accounts.items()],
-        )
-        cats = [(k, names[k], parent, "expense") for k, parent in EXPENSE_TREE.items()]
-        cats += [(k, names[k], None, "income") for k in INCOME_CATEGORIES]
-        con.executemany("INSERT INTO _categories VALUES (?, ?, ?, ?)", cats)
+            "INSERT INTO _accounts VALUES (?, ?, ?, ?, 'EUR', ?, ?, TRUE)",
+            [(account_id[role], role, a.name, a.description, role == "main", role == "main")
+             for role, a in p.accounts.items()],
+        )  # fmt: skip
+        con.executemany(
+            "INSERT INTO _categories VALUES (?, ?, ?, ?, ?, ?, [], TRUE)",
+            [(category_id[k], k, names[k], category_id.get(EXPENSE_TREE.get(k) or ""),
+              "structural" if k in STRUCTURAL else "regular", CATEGORY_DESCRIPTIONS[k])
+             for k in keys],
+        )  # fmt: skip
         con.executemany(
             "INSERT INTO _transactions VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            [(t.id, t.day, t.kind, t.amount, t.merchant, t.category, t.account, t.note,
-              t.tags, t.trip, t.true_group, t.refund_of.id if t.refund_of else None)
+            [(t.id, datetime.combine(t.day, NOON),
+              "refund" if t.amount < 0 else t.kind, abs(t.amount),
+              account_id[t.account], category_id[t.category], t.merchant, t.note, t.tags,
+              t.trip, t.true_group, t.refund_of.id if t.refund_of else None)
              for t in ledger.txs],
         )  # fmt: skip
         items = [(t.id, i) for t in ledger.txs for i in t.items]
         con.executemany(
-            "INSERT INTO _items VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "INSERT INTO _items VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             [(n, tx_id, i.name_raw, i.name_clean, i.item_type, i.quantity, i.quantity_unit,
-              i.price_eur, i.discount_eur, i.price_per_unit, i.group)
+              i.price_eur, i.discount_eur, i.group)
              for n, (tx_id, i) in enumerate(items, start=1)],
         )  # fmt: skip
     finally:

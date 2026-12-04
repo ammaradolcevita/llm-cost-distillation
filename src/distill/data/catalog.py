@@ -26,6 +26,11 @@ class Product:
     by_weight: bool = False  # True: sold per kg (loose fruit, meat at the counter)
     weight: int = 3  # how often people buy it (relative)
 
+    @property
+    def item_type(self) -> str:
+        """Short product type, visible to models (Finance Agent's `item_type`): "milk"."""
+        return ITEM_TYPE[self.clean]
+
 
 # fmt: off
 PRODUCTS: tuple[Product, ...] = (
@@ -96,6 +101,32 @@ PRODUCTS: tuple[Product, ...] = (
     Product("shampoo", "SHAMPOO 300ML", "personal_care", (2.49, 3.99), weight=1),
 )
 # fmt: on
+
+# Finance Agent stores a short product type per receipt line ("ice cream", "milk").
+# It is visible: a model sees "biscuits" and must still decide that it counts as sweets.
+ITEM_TYPE: dict[str, str] = {
+    "semi-skimmed milk 1L": "milk", "Greek yoghurt 500g": "yoghurt",
+    "Gouda cheese slices": "cheese", "butter 250g": "butter", "eggs 10 pack": "eggs",
+    "Oatly Barista oat drink": "oat drink", "mozzarella": "cheese",
+    "Chocomel chocolate milk": "chocolate milk", "chicken breast": "chicken",
+    "minced beef": "minced meat", "smoked bacon strips": "bacon", "pork sausages": "sausages",
+    "salmon fillet": "salmon", "tuna in water": "canned tuna", "bananas": "bananas",
+    "apples": "apples", "tomatoes": "tomatoes", "cucumber": "cucumber", "avocado": "avocado",
+    "baby spinach 200g": "spinach", "onions 1kg": "onions", "bell peppers 3 pack": "peppers",
+    "strawberries 400g": "strawberries", "wholegrain bread": "bread",
+    "croissants 4 pack": "croissants", "baguette": "bread", "spaghetti 500g": "pasta",
+    "basmati rice 1kg": "rice", "passata 500g": "tomato sauce", "olive oil 500ml": "olive oil",
+    "peanut butter": "peanut butter", "oat flakes 500g": "oats", "coffee beans 500g": "coffee",
+    "frozen pizza": "pizza", "frozen peas 750g": "peas", "Milka chocolate bar": "chocolate",
+    "Haribo gummy bears": "candy", "chocolate chip cookies": "cookies",
+    "ice cream tub": "ice cream", "Tony's Chocolonely milk": "chocolate",
+    "LU Prince biscuits": "biscuits", "Kinder Bueno": "chocolate bar",
+    "crisps paprika": "crisps", "salted cashews": "nuts", "sparkling water 1.5L": "water",
+    "orange juice 1L": "juice", "Coca-Cola Zero 1.5L": "soft drink", "beer 6 pack": "beer",
+    "Hertog Jan beer 6 pack": "beer", "red wine": "wine", "toilet paper 8 rolls": "toilet paper",
+    "dishwasher tablets": "dishwasher tablets", "laundry detergent": "detergent",
+    "kitchen roll": "kitchen roll", "toothpaste": "toothpaste", "shampoo": "shampoo",
+}  # fmt: skip
 
 ITEM_GROUPS: tuple[str, ...] = tuple(sorted({p.group for p in PRODUCTS}))
 # Bottles that carry a deposit on the receipt in the Netherlands and Germany.
