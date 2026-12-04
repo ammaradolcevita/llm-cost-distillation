@@ -1,0 +1,26 @@
+# CI: on every push and pull request, GitHub runs the checks on a clean temporary machine.
+# No secrets are given to this job, so it cannot call paid APIs (tests use fake models).
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read   # the job can only read the code, never change the repo
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - name: Install Python and packages (exact versions from uv.lock)
+        run: uv sync --locked
+      - name: Lint (ruff)
+        run: uv run ruff check .
+      - name: Format check (ruff)
+        run: uv run ruff format --check .
+      - name: Tests (pytest)
+        run: uv run pytest -v

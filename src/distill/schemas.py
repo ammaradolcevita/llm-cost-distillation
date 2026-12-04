@@ -14,8 +14,16 @@ from pydantic import BaseModel, ConfigDict, Field
 
 Currency = Literal["EUR", "USD", "GBP"]
 Category = Literal[
-    "groceries", "eating_out", "transport", "housing", "utilities",
-    "health", "shopping", "entertainment", "subscriptions", "travel",
+    "groceries",
+    "eating_out",
+    "transport",
+    "housing",
+    "utilities",
+    "health",
+    "shopping",
+    "entertainment",
+    "subscriptions",
+    "travel",
 ]
 Account = Literal["main_card", "credit_card", "cash", "savings"]
 

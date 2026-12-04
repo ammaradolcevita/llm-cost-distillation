@@ -1,0 +1,19 @@
+# Model prices in US dollars per 1 million tokens.
+# Values stay empty (null) until checked against the provider's official price page
+# right before the paid step that uses them. Paid runs refuse to start while a price is null.
+models:
+  claude:
+    provider: anthropic
+    input_usd_per_mtok: null
+    output_usd_per_mtok: null
+    note: "fill in and verify before step 9"
+  ergo:
+    provider: bedrock
+    input_usd_per_mtok: null
+    output_usd_per_mtok: null
+    note: "fill in and verify before step 11"
+  local:
+    provider: mlx (my Mac)
+    input_usd_per_mtok: 0
+    output_usd_per_mtok: 0
+    note: "runs on my laptop: no per-token bill"

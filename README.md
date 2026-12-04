@@ -1,5 +1,7 @@
 # llm-cost-distillation
 
+[![CI](https://github.com/ammaradolcevita/llm-cost-distillation/actions/workflows/ci.yml/badge.svg)](https://github.com/ammaradolcevita/llm-cost-distillation/actions/workflows/ci.yml)
+
 **Can a small open-weight model, fine-tuned on my AI finance agent's own jobs, replace Claude for those jobs — how accurate is it, how much does it save, and from what volume does it pay off?**
 
 > 🚧 Work in progress (December 2026). Results will appear here as each step lands.
@@ -17,6 +19,7 @@ Self-hosting isn't free either, so this project calculates the **break-even poin
 | C1 | Claude (Anthropic) | Anthropic API |
 | C2 | Amazon Ergo (1.1T open-weight MoE, released 1 Dec 2026) | Amazon Bedrock |
 | C3 | Small open-weight model, as released | Apple M2 Pro laptop, 16 GB (MLX) |
+| C3+ | The same small model + 5–10 examples in the prompt | Apple M2 Pro laptop, 16 GB (MLX) |
 | C4 | The same small model, LoRA fine-tuned on the task | Apple M2 Pro laptop, 16 GB (MLX) |
 
 ## Tasks (all data is synthetic)
@@ -33,18 +36,23 @@ Execution accuracy (ASK) · field accuracy (RECORD) · valid-output rate · late
 ## Project layout
 
 ```
-distill/    the Python package (generator, model adapters, eval runner, scoring)
-data/       synthetic train/test sets (.jsonl)
-results/    raw model outputs, scores, charts
-scripts/    helper scripts (privacy pre-commit guard)
-tests/      pytest tests (never call paid APIs)
+src/distill/   the Python package (CLI, config, data generators; later: sandbox, models, runner, scoring)
+configs/       settings in YAML: data.yaml (seed, people, months), prices.yaml (USD per 1M tokens)
+data/          synthetic train/test sets (.jsonl)
+results/       raw model outputs, scores, charts
+scripts/       helper scripts (privacy pre-commit guard)
+tests/         pytest tests (never call paid APIs)
+.github/       CI: lint + format check + tests on every push (no secrets)
 ```
 
-## Run the tests
+## Run it
 
 ```bash
-uv sync
-uv run pytest
+uv sync                      # install exact package versions from uv.lock
+uv run distill --version     # the command-line tool
+uv run distill show-config   # print the settings from configs/
+uv run ruff check .          # lint
+uv run pytest                # tests
 ```
 
 ## License

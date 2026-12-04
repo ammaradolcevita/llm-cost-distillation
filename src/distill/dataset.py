@@ -13,8 +13,12 @@ from pathlib import Path
 from distill.picker import make_case
 from distill.schemas import Case
 
-SEEDS = {("record", "test"): 102, ("record", "train"): 202,
-         ("ask", "test"): 103, ("ask", "train"): 203}
+SEEDS = {
+    ("record", "test"): 102,
+    ("record", "train"): 202,
+    ("ask", "test"): 103,
+    ("ask", "train"): 203,
+}
 
 
 def case_key(case: Case) -> str:

@@ -11,11 +11,23 @@ from decimal import Decimal
 from distill.schemas import Case, Expense
 
 WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
-MONTHS = ["January", "February", "March", "April", "May", "June", "July",
-          "August", "September", "October", "November", "December"]
+MONTHS = [
+    "January",
+    "February",
+    "March",
+    "April",
+    "May",
+    "June",
+    "July",
+    "August",
+    "September",
+    "October",
+    "November",
+    "December",
+]
 
-TODAY_START = date(2026, 9, 1)   # each case gets its own "today" in this window,
-TODAY_DAYS = 212                 # so models must really work the dates out
+TODAY_START = date(2026, 9, 1)  # each case gets its own "today" in this window,
+TODAY_DAYS = 212  # so models must really work the dates out
 
 
 def pick_today(rng: random.Random) -> date:
@@ -47,7 +59,10 @@ def past_date(rng: random.Random, today: date) -> tuple[date, str]:
 
 CATEGORY_SHOPS = {
     "groceries": (["Albert Heijn", "Jumbo", "Lidl", "Aldi", "Plus"], (3, 120)),
-    "eating_out": (["Bakery Bart", "Cafe De Pijp", "Sushi Point", "Burger Bar", "Pizza Napoli"], (3, 80)),
+    "eating_out": (
+        ["Bakery Bart", "Cafe De Pijp", "Sushi Point", "Burger Bar", "Pizza Napoli"],
+        (3, 80),
+    ),
     "transport": (["NS", "GVB", "Shell", "Uber", "Q-Park"], (2, 90)),
     "housing": (["Landlord", "IKEA", "Gamma", "Praxis"], (10, 1500)),
     "utilities": (["Vattenfall", "Eneco", "Ziggo", "KPN", "Waternet"], (20, 200)),
@@ -78,14 +93,25 @@ def pick_expense(rng: random.Random, today: date) -> tuple[Expense, dict]:
     fmt = rng.choice(["dot", "comma", "symbol"])
     amount_words = {
         "dot": f"{amount:.2f} {currency.lower() if currency != 'EUR' else 'euro'}",
-        "comma": f"{amount:.2f}".replace(".", ",") + (" euro" if currency == "EUR" else f" {currency}"),
+        "comma": f"{amount:.2f}".replace(".", ",")
+        + (" euro" if currency == "EUR" else f" {currency}"),
         "symbol": f"{symbol}{amount:.2f}",
     }[fmt]
 
-    answer = Expense(amount=amount, currency=currency, date=d,
-                     merchant=rng.choice(shops), category=category, account=account)
-    brief = {"amount_words": amount_words, "date_words": date_words,
-             "merchant": answer.merchant, "category_hint": category}
+    answer = Expense(
+        amount=amount,
+        currency=currency,
+        date=d,
+        merchant=rng.choice(shops),
+        category=category,
+        account=account,
+    )
+    brief = {
+        "amount_words": amount_words,
+        "date_words": date_words,
+        "merchant": answer.merchant,
+        "category_hint": category,
+    }
     if account:
         brief["account_words"] = rng.choice(ACCOUNT_WORDS[account])
     _add_style(rng, brief)
@@ -93,6 +119,7 @@ def pick_expense(rng: random.Random, today: date) -> tuple[Expense, dict]:
 
 
 # ---------- shared ----------
+
 
 def _add_style(rng: random.Random, brief: dict) -> None:
     """Variety so the data isn't too easy: language mix, typos, length."""
@@ -107,5 +134,11 @@ def make_case(task: str, split: str, index: int, rng: random.Random) -> Case:
         answer, brief = pick_expense(rng, today)
     else:
         raise ValueError(f"unknown or not yet built task: {task}")
-    return Case(id=f"{task}-{split}-{index:04d}", task=task, split=split, today=today,
-                answer=answer.model_dump(mode="json"), brief=brief)
+    return Case(
+        id=f"{task}-{split}-{index:04d}",
+        task=task,
+        split=split,
+        today=today,
+        answer=answer.model_dump(mode="json"),
+        brief=brief,
+    )

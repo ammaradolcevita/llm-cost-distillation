@@ -1,0 +1,7 @@
+# How the synthetic ledgers are generated (step 4 uses these).
+# Same seed -> identical data on every machine.
+seed: 42
+train_people: 4   # questions for training come only from these people
+test_people: 2    # the frozen test set comes only from these people
+months: 13
+currency: EUR

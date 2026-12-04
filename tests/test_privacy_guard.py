@@ -55,15 +55,18 @@ def test_blocks_forbidden_files(tmp_path, filename):
 
 @pytest.mark.parametrize("content", [FAKE_ANTHROPIC, FAKE_AWS_ID, FAKE_AWS_SECRET, FAKE_HF])
 def test_blocks_secrets_inside_files(tmp_path, content):
-    result = run_guard(tmp_path, "distill/config.py", f"x = '{content}'\n")
+    result = run_guard(tmp_path, "src/distill/config.py", f"x = '{content}'\n")
     assert result.returncode == 1, result.stdout
 
 
 @pytest.mark.parametrize(
     "filename, content",
     [
-        ("distill/run.py", "print('hello')\n"),
-        ("data/record_test.jsonl", '{"message": "lunch 12,50 at Cafe De Pijp", "category": "eating_out"}\n'),
+        ("src/distill/run.py", "print('hello')\n"),
+        (
+            "data/record_test.jsonl",
+            '{"message": "lunch 12,50 at Cafe De Pijp", "category": "eating_out"}\n',
+        ),
         (".env.example", "ANTHROPIC_API_KEY=\n"),
         ("README.md", "# llm-cost-distillation\n"),
     ],
