@@ -1,8 +1,13 @@
 """What can end up on a grocery receipt.
 
 Each product has a short receipt name (`raw`, the way a till prints it), a clean
-name, and an `item_type` (its group: dairy, meat, sweets...). Item groups are what
-questions like "how much did I spend on sweets?" are about.
+name, and a `group` (dairy, meat, sweets...). Item groups are what questions like
+"how much did I spend on sweets?" are about.
+
+The group is a **hidden label**: it is stored in the database but models never see
+it. Like in the real Finance Agent, a model has to work out from names such as
+"LU PRINCE 300G" or "CHOCOMEL 1L" which items are sweets. Some names are brand-only
+on purpose, so this takes real knowledge.
 
 Prices are typical euro shelf prices (placeholders; step 4c calibrates them).
 """
@@ -16,7 +21,7 @@ from dataclasses import dataclass
 class Product:
     clean: str  # "semi-skimmed milk 1L"
     raw: str  # "SEMI SKIM MILK 1L"  (how the receipt prints it)
-    item_type: str  # "dairy"
+    group: str  # "dairy" (hidden from models)
     price: tuple[float, float]  # shelf price range: per piece, or per kg when sold by weight
     by_weight: bool = False  # True: sold per kg (loose fruit, meat at the counter)
     weight: int = 3  # how often people buy it (relative)
@@ -32,6 +37,7 @@ PRODUCTS: tuple[Product, ...] = (
     Product("eggs 10 pack", "FREE RANGE EGGS 10", "dairy", (2.89, 3.59), weight=5),
     Product("Oatly Barista oat drink", "OATLY BARISTA 1L", "dairy", (2.29, 2.79), weight=3),
     Product("mozzarella", "MOZZARELLA 125G", "dairy", (0.99, 1.49), weight=3),
+    Product("Chocomel chocolate milk", "CHOCOMEL 1L", "dairy", (2.19, 2.69), weight=1),
     # meat and fish
     Product("chicken breast", "CHICK BREAST FIL", "meat", (10.5, 13.9), by_weight=True, weight=5),
     Product("minced beef", "MINCED BEEF 500G", "meat", (4.49, 5.99), weight=4),
@@ -69,6 +75,9 @@ PRODUCTS: tuple[Product, ...] = (
     Product("Haribo gummy bears", "HARIBO GOLDB 200G", "sweets", (1.39, 1.89), weight=3),
     Product("chocolate chip cookies", "CHOC CHIP COOKIES", "sweets", (1.79, 2.49), weight=3),
     Product("ice cream tub", "ICE CREAM VAN 900ML", "sweets", (3.49, 4.99), weight=2),
+    Product("Tony's Chocolonely milk", "TONY CHOC MLK 180G", "sweets", (3.29, 3.99), weight=2),
+    Product("LU Prince biscuits", "LU PRINCE 300G", "sweets", (2.29, 2.89), weight=2),
+    Product("Kinder Bueno", "KINDER BUENO 2X", "sweets", (1.19, 1.59), weight=2),
     Product("crisps paprika", "CRISPS PAPRIKA 200G", "snacks", (1.69, 2.29), weight=3),
     Product("salted cashews", "CASHEWS SALTED 150G", "snacks", (2.49, 3.29), weight=2),
     # drinks
@@ -76,6 +85,7 @@ PRODUCTS: tuple[Product, ...] = (
     Product("orange juice 1L", "ORANGE JUICE 1L", "drinks", (1.99, 2.69), weight=3),
     Product("Coca-Cola Zero 1.5L", "COCA COLA ZERO 1.5L", "drinks", (1.89, 2.39), weight=2),
     Product("beer 6 pack", "PILSNER 6X330ML", "alcohol", (4.99, 6.99), weight=2),
+    Product("Hertog Jan beer 6 pack", "HERTOG JAN 6X30CL", "alcohol", (5.49, 7.29), weight=1),
     Product("red wine", "RED WINE RIOJA", "alcohol", (5.99, 9.99), weight=2),
     # household and personal care (mixed baskets)
     Product("toilet paper 8 rolls", "TOILET PAPER 8R", "household", (3.49, 4.99), weight=2),
@@ -87,4 +97,6 @@ PRODUCTS: tuple[Product, ...] = (
 )
 # fmt: on
 
-ITEM_TYPES: tuple[str, ...] = tuple(sorted({p.item_type for p in PRODUCTS}))
+ITEM_GROUPS: tuple[str, ...] = tuple(sorted({p.group for p in PRODUCTS}))
+# Bottles that carry a deposit on the receipt in the Netherlands and Germany.
+DEPOSIT_GROUPS = {"drinks", "alcohol"}

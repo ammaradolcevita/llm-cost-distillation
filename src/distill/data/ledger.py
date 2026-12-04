@@ -12,6 +12,7 @@ tables, and the sandbox only allows the `v_*` views):
     trip        "valencia-2026-05"  -> which transactions belong to that trip
     true_group  "meat"              -> what a market purchase with note "ribeye steak" was
     refund_of   id                  -> which purchase a refund belongs to
+    items.true_group  "sweets"      -> what a receipt line like "LU PRINCE 300G" is
 
 Later, the case generator uses these labels to compute right answers by code.
 """
@@ -27,7 +28,7 @@ from pathlib import Path
 
 import duckdb
 
-from distill.data.catalog import PRODUCTS, Product
+from distill.data.catalog import DEPOSIT_GROUPS, PRODUCTS, Product
 from distill.data.people import (
     EXPENSE_TREE,
     INCOME_CATEGORIES,
@@ -39,6 +40,9 @@ from distill.data.people import (
 
 CENT = Decimal("0.01")
 GRAM = Decimal("0.001")
+PRICE_RISE_PER_YEAR = 0.03  # shelf prices creep up ~3% a year (placeholder; 4c calibrates)
+BOTTLE_DEPOSIT = Decimal("0.15")
+DEPOSIT_SHOPS = {"Albert Heijn", "Jumbo", "Dirk", "Lidl", "REWE", "Aldi", "Edeka"}  # NL + DE
 WINTER_MONTHS = {11, 12, 1, 2, 3}
 SUMMER_MONTHS = {6, 7, 8}
 # House-brand prefixes some tills print in front of product names.
@@ -56,12 +60,13 @@ def money(x: float | Decimal) -> Decimal:
 class Item:
     name_raw: str
     name_clean: str
-    item_type: str
+    item_type: str  # what kind of receipt line: "product", "deposit" or "bag"
     quantity: Decimal
     quantity_unit: str  # "pcs" or "kg"
     price_eur: Decimal  # what was paid for this line, after discount
     discount_eur: Decimal
     price_per_unit: Decimal  # shelf price per piece or per kg
+    group: str | None = None  # hidden label: "sweets", "meat"... (None for deposit, bag)
 
 
 @dataclass
@@ -73,6 +78,7 @@ class Tx:
     category: str  # category key from people.py, e.g. "eating_out"
     account: str  # account role: main / credit / cash
     note: str | None = None
+    tags: str | None = None  # visible, like in Finance Agent: "trip-valencia"
     items: list[Item] = field(default_factory=list)
     # hidden labels (never visible to models)
     trip: str | None = None
@@ -214,16 +220,25 @@ class _Gen:
 
     def receipt(self, day: date, shop: str, lines: int) -> Tx:
         g = self.p.groceries
-        allowed = [p for p in PRODUCTS if p.item_type not in g.avoid]
+        allowed = [p for p in PRODUCTS if p.group not in g.avoid]
         products = self.rng.choices(allowed, weights=[p.weight for p in allowed], k=lines)
-        items = [self.item(shop, prod) for prod in products]
+        items = [self.item(day, shop, prod) for prod in products]
+        if shop in DEPOSIT_SHOPS:  # bottle deposit lines, as on Dutch and German receipts
+            for it in [i for i in items if i.group in DEPOSIT_GROUPS]:
+                items.append(Item("BOTTLE DEPOSIT", "bottle deposit", "deposit", it.quantity,
+                                  "pcs", BOTTLE_DEPOSIT * it.quantity, Decimal("0.00"),
+                                  BOTTLE_DEPOSIT))  # fmt: skip
+        if self.rng.random() < 0.08:  # forgot the shopping bag
+            items.append(Item("CARRIER BAG", "carrier bag", "bag", Decimal(1), "pcs",
+                              Decimal("0.25"), Decimal("0.00"), Decimal("0.25")))  # fmt: skip
         total = sum((i.price_eur for i in items), Decimal("0"))
         keep_items = self.rng.random() < g.receipt_chance  # sometimes no receipt was saved
         return Tx(day, "expense", total, shop, "groceries", g.account,
                   items=items if keep_items else [])  # fmt: skip
 
-    def item(self, shop: str, prod: Product) -> Item:
-        unit_price = self.pick_amount(*prod.price)
+    def item(self, day: date, shop: str, prod: Product) -> Item:
+        rise = 1 + PRICE_RISE_PER_YEAR * (day - self.start).days / 365
+        unit_price = money(self.rng.uniform(*prod.price) * rise)
         if prod.by_weight:
             qty, unit = Decimal(str(self.rng.uniform(0.25, 1.2))).quantize(GRAM), "kg"
         else:
@@ -234,8 +249,8 @@ class _Gen:
             discount = money(gross * Decimal(self.rng.choice(("0.25", "0.35"))))
         brand = HOUSE_BRANDS.get(shop)
         raw = f"{brand} {prod.raw}" if brand and self.rng.random() < 0.3 else prod.raw
-        return Item(raw, prod.clean, prod.item_type, qty, unit, gross - discount, discount,
-                    unit_price)  # fmt: skip
+        return Item(raw, prod.clean, "product", qty, unit, gross - discount, discount,
+                    unit_price, group=prod.group)  # fmt: skip
 
     # --- market: cash, a very short note, no items ---
 
@@ -257,25 +272,26 @@ class _Gen:
 
     def trips(self) -> None:
         for t in self.p.trips:
+            tag = f"trip-{t.place.lower()}"
             if t.flight:
                 airline, price = t.flight
                 self.add(Tx(t.start - timedelta(days=42), "expense", self.pick_amount(*price),
                             airline, "flights", "credit", note=f"flight to {t.place}",
-                            trip=t.key))  # fmt: skip
+                            trip=t.key, tags=tag))  # fmt: skip
             hotel, per_night = t.hotel
             self.add(Tx(t.start, "expense", money(self.rng.uniform(*per_night) * t.nights),
                         hotel, "hotels", "credit", note=f"{t.nights} nights in {t.place}",
-                        trip=t.key))  # fmt: skip
+                        trip=t.key, tags=tag))  # fmt: skip
             if t.taxi:
                 company, price = t.taxi
                 self.add(Tx(t.start, "expense", self.pick_amount(*price), company, "taxi",
                             "credit", note=f"taxi from the airport in {t.place}",
-                            trip=t.key))  # fmt: skip
+                            trip=t.key, tags=tag))  # fmt: skip
             for i in range(t.nights + 1):
                 for _ in range(self.rng.randint(*t.meals_per_day)):
                     self.add(Tx(t.start + timedelta(days=i), "expense",
                                 self.pick_amount(14, 55), self.rng.choice(t.restaurants),
-                                "eating_out", "credit", trip=t.key))  # fmt: skip
+                                "eating_out", "credit", trip=t.key, tags=tag))  # fmt: skip
 
     def events(self) -> None:
         for e in self.p.events:
@@ -317,14 +333,15 @@ CREATE TABLE _accounts (role TEXT PRIMARY KEY, name TEXT, kind TEXT, currency TE
 CREATE TABLE _categories (key TEXT PRIMARY KEY, name TEXT, parent_key TEXT, kind TEXT);
 CREATE TABLE _transactions (id INTEGER PRIMARY KEY, date DATE, kind TEXT,
     amount_eur DECIMAL(10,2), merchant TEXT, category_key TEXT, account_role TEXT, note TEXT,
-    trip TEXT, true_group TEXT, refund_of INTEGER);
+    tags TEXT, trip TEXT, true_group TEXT, refund_of INTEGER);
 CREATE TABLE _items (id INTEGER PRIMARY KEY, transaction_id INTEGER, name_raw TEXT,
     name_clean TEXT, item_type TEXT, quantity DECIMAL(8,3), quantity_unit TEXT,
-    price_eur DECIMAL(10,2), discount_eur DECIMAL(10,2), price_per_unit DECIMAL(10,2));
+    price_eur DECIMAL(10,2), discount_eur DECIMAL(10,2), price_per_unit DECIMAL(10,2),
+    true_group TEXT);
 
 CREATE VIEW v_spending AS
 SELECT t.id, t.date, t.amount_eur, t.merchant, c.name AS category,
-       coalesce(p.name, c.name) AS top_category, a.name AS account, t.note
+       coalesce(p.name, c.name) AS top_category, a.name AS account, t.note, t.tags
 FROM _transactions t
 JOIN _categories c ON c.key = t.category_key
 LEFT JOIN _categories p ON p.key = c.parent_key
@@ -370,16 +387,16 @@ def write_duckdb(ledger: Ledger, path: Path) -> None:
         cats += [(k, names[k], None, "income") for k in INCOME_CATEGORIES]
         con.executemany("INSERT INTO _categories VALUES (?, ?, ?, ?)", cats)
         con.executemany(
-            "INSERT INTO _transactions VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "INSERT INTO _transactions VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             [(t.id, t.day, t.kind, t.amount, t.merchant, t.category, t.account, t.note,
-              t.trip, t.true_group, t.refund_of.id if t.refund_of else None)
+              t.tags, t.trip, t.true_group, t.refund_of.id if t.refund_of else None)
              for t in ledger.txs],
         )  # fmt: skip
         items = [(t.id, i) for t in ledger.txs for i in t.items]
         con.executemany(
-            "INSERT INTO _items VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "INSERT INTO _items VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             [(n, tx_id, i.name_raw, i.name_clean, i.item_type, i.quantity, i.quantity_unit,
-              i.price_eur, i.discount_eur, i.price_per_unit)
+              i.price_eur, i.discount_eur, i.price_per_unit, i.group)
              for n, (tx_id, i) in enumerate(items, start=1)],
         )  # fmt: skip
     finally:

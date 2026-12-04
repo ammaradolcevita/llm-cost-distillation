@@ -6,7 +6,7 @@ from datetime import date
 import pytest
 
 from distill.config import load_data_config
-from distill.data.catalog import ITEM_TYPES, PRODUCTS
+from distill.data.catalog import ITEM_GROUPS, PRODUCTS
 from distill.data.people import EXPENSE_TREE, INCOME_CATEGORIES, NAME_SETS, PEOPLE, Person
 
 CFG = load_data_config()
@@ -63,10 +63,10 @@ def test_dates_inside_period(p: Person):
 @pytest.mark.parametrize("p", PEOPLE, ids=lambda p: p.key)
 def test_item_groups_are_real(p: Person):
     for t in p.groceries.avoid:
-        assert t in ITEM_TYPES
+        assert t in ITEM_GROUPS
     if p.market:
         for buy in p.market.buys:
-            assert buy.group is None or buy.group in ITEM_TYPES
+            assert buy.group is None or buy.group in ITEM_GROUPS
 
 
 def test_everyone_has_income_and_rent():

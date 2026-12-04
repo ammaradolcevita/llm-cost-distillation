@@ -41,6 +41,8 @@ their first and last day.
   `v_items`, by price after discount (`price_eur`), **plus** purchases without a
   receipt whose note says they were that kind (for example a market purchase with the
   note "ribeye steak" counts as meat).
+- Receipt lines with `item_type` `deposit` (bottle deposit) or `bag` belong to no item
+  group, but they are part of the purchase total.
 - Names (merchant, category) are given exactly as they appear in the data.
 
 ## Averages and comparisons

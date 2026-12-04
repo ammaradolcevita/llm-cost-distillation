@@ -117,7 +117,8 @@ def test_style_rules(built):
     # receipts: discounts, house brands, mixed baskets
     assert any(i.discount_eur > 0 for i in items)
     assert any(i.name_raw.startswith("AH ") for i in items)
-    assert {"household", "personal_care"} & {i.item_type for i in items}
+    assert {"household", "personal_care"} & {i.group for i in items}
+    assert {i.item_type for i in items} == {"product", "deposit", "bag"}
     # "why" notes on non-grocery spending
     assert sum(1 for t in all_txs if t.note and t.category != "groceries") > 50
 
@@ -125,7 +126,7 @@ def test_style_rules(built):
 def test_vegetarian_buys_no_meat(built):
     for ledger, _ in built:
         avoid = set(ledger.person.groceries.avoid)
-        bought = {i.item_type for t in ledger.txs for i in t.items}
+        bought = {i.group for t in ledger.txs for i in t.items}
         assert not avoid & bought
 
 
@@ -143,6 +144,8 @@ def test_hidden_labels_stay_hidden(built):
     _, path = built[0]
     r = run_query(path, "SELECT * FROM v_spending LIMIT 1")
     assert not {"trip", "true_group", "refund_of", "kind"} & set(r.columns)
+    r = run_query(path, "SELECT * FROM v_items LIMIT 1")
+    assert "true_group" not in r.columns and "group" not in r.columns
     for table in ("_transactions", "_items", "_categories"):
         assert not run_query(path, f"SELECT * FROM {table}").ok
 
@@ -164,3 +167,20 @@ def test_top_category_rolls_up(built):
     _, path = built[0]
     r = run_query(path, "SELECT DISTINCT top_category FROM v_spending WHERE category = 'Taxi'")
     assert r.rows == [["Transport"]]
+
+
+def test_trip_tags_visible(built):
+    ledger, path = built[0]  # Lena: Valencia
+    r = run_query(path, "SELECT count(*) FROM v_spending WHERE tags = 'trip-valencia'")
+    hidden = sum(1 for t in ledger.txs if t.trip == "valencia-2026-05")
+    assert r.rows[0][0] == hidden > 3
+
+
+def test_prices_creep_up(built):
+    """The same product costs a bit more at the end of the year than at the start."""
+    ledger, _ = built[0]
+    milk = [(t.day, i.price_per_unit) for t in ledger.txs for i in t.items
+            if i.name_clean == "semi-skimmed milk 1L"]  # fmt: skip
+    early = [p for d, p in milk if d < date(2026, 2, 1)]
+    late = [p for d, p in milk if d >= date(2026, 9, 1)]
+    assert sum(late) / len(late) > sum(early) / len(early)
