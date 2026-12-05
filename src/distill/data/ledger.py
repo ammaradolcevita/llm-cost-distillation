@@ -148,7 +148,8 @@ class _Gen:
         return self.rng.choice(notes) if notes and self.rng.random() < chance else None
 
     def _away_days(self) -> set[date]:
-        return {t.start + timedelta(days=i) for t in self.p.trips for i in range(t.nights + 1)}
+        days = {t.start + timedelta(days=i) for t in self.p.trips for i in range(t.nights + 1)}
+        return days | {d.day for d in self.p.day_trips}
 
     # --- fixed things ---
 
@@ -193,6 +194,8 @@ class _Gen:
 
     def refund(self, tx: Tx, amount: Decimal, after: tuple[int, int]) -> None:
         day = tx.day + timedelta(days=self.rng.randint(*after))
+        while day in self.away:  # nobody returns a jacket while on holiday
+            day += timedelta(days=1)
         self.add(Tx(day, "expense", -money(amount), tx.merchant, tx.category, tx.account,
                     note=f"refund: returned to {tx.merchant}", refund_of=tx))  # fmt: skip
 
@@ -293,6 +296,12 @@ class _Gen:
                                 self.pick_amount(14, 55), self.rng.choice(t.restaurants),
                                 "eating_out", "credit", trip=t.key, tags=[tag]))  # fmt: skip
 
+    def day_trips(self) -> None:
+        for d in self.p.day_trips:
+            for sp in d.spends:
+                self.add(Tx(d.day, "expense", money(sp.amount), sp.merchant, sp.category, "main",
+                            note=sp.note, trip=d.key))  # fmt: skip
+
     def events(self) -> None:
         for e in self.p.events:
             tx = self.add(Tx(e.day, "expense", money(e.amount), e.merchant, e.category,
@@ -311,6 +320,7 @@ class _Gen:
         self.groceries()
         self.market()
         self.trips()
+        self.day_trips()
         self.events()
         self.txs.sort(key=lambda t: t.day)  # stable: same-day order stays as generated
         for i, tx in enumerate(self.txs, start=1):

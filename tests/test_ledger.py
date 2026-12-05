@@ -225,3 +225,12 @@ def test_account_names_need_a_join(built):
              GROUP BY 1 ORDER BY 1"""
     r = run_query(path, sql)
     assert [row[0] for row in r.rows] == ["Cash", "Credit card", "Main account"]
+
+
+def test_day_trip_day_has_only_trip_spending(built):
+    """The trip rule in docs/conventions.md: an untagged day trip = everything spent that day."""
+    for ledger, _ in built:
+        for d in ledger.person.day_trips:
+            spent = [t for t in ledger.txs if t.day == d.day and t.kind == "expense"]
+            assert spent and all(t.trip == d.key and not t.tags for t in spent)
+            assert sum(t.amount for t in spent) == sum(Decimal(str(sp.amount)) for sp in d.spends)

@@ -180,6 +180,23 @@ class Trip(_Strict):
     taxi: tuple[str, Range] | None = None  # airport taxi on arrival
 
 
+class Spend(_Strict):
+    category: str
+    merchant: str
+    amount: float
+    note: str | None = None
+
+
+class DayTrip(_Strict):
+    """A day out in another city: no tag (people rarely tag a single day), short notes,
+    and nothing else is spent that day. Hidden label `key` marks every purchase."""
+
+    key: str
+    place: str
+    day: date
+    spends: tuple[Spend, ...]
+
+
 class Event(_Strict):
     """A one-off purchase on a known day (a new laptop, a dentist visit)."""
 
@@ -221,6 +238,7 @@ class Person(_Strict):
     habits: tuple[Habit, ...]
     income_habits: tuple[Habit, ...] = ()  # irregular income (freelance clients)
     trips: tuple[Trip, ...] = ()
+    day_trips: tuple[DayTrip, ...] = ()
     events: tuple[Event, ...] = ()
     income_events: tuple[IncomeEvent, ...] = ()
 
@@ -321,6 +339,19 @@ LENA = Person(
         IncomeEvent(day=date(2026, 4, 11), category="other_income", source="Marktplaats",
                     amount=180.0, note="sold my old bike"),
     ),
+    day_trips=(
+        DayTrip(key="the-hague-2026-08-29", place="The Hague", day=date(2026, 8, 29), spends=(
+            Spend(category="public_transport", merchant="NS", amount=23.4,
+                  note="train to The Hague and back"),
+            Spend(category="coffee", merchant="Kiosk Den Haag Centraal", amount=2.6,
+                  note="water at the station"),
+            Spend(category="entertainment", merchant="Mauritshuis", amount=21.5,
+                  note="Girl with a Pearl Earring, finally"),
+            Spend(category="eating_out", merchant="Lunchroom Het Plein", amount=17.8),
+            Spend(category="gifts", merchant="Museumshop Mauritshuis", amount=12.95,
+                  note="postcards and a magnet for mum"),
+        )),
+    ),
 )  # fmt: skip
 
 JONAS = Person(
@@ -382,6 +413,17 @@ JONAS = Person(
               refund=349.0),
         Event(day=date(2026, 2, 16), category="health", merchant="Physio Kreuzberg",
               amount=180.0, note="physio for my back, 6 sessions"),
+    ),
+    day_trips=(
+        DayTrip(key="potsdam-2026-06-13", place="Potsdam", day=date(2026, 6, 13), spends=(
+            Spend(category="public_transport", merchant="BVG", amount=4.4,
+                  note="zone C extension to Potsdam"),
+            Spend(category="entertainment", merchant="Schloss Sanssouci", amount=22.0,
+                  note="palace tickets"),
+            Spend(category="eating_out", merchant="Biergarten am Neuen Garten", amount=19.6,
+                  note="lunch in Potsdam"),
+            Spend(category="coffee", merchant="Eis Cafe Brandenburger Strasse", amount=4.8),
+        )),
     ),
 )  # fmt: skip
 
@@ -446,6 +488,17 @@ SOFIA = Person(
         IncomeEvent(day=date(2026, 7, 15), category="freelance", source="Academia Idiomas Sol",
                     amount=360.0, note="summer English classes"),
     ),
+    day_trips=(
+        DayTrip(key="xativa-2026-04-25", place="Xativa", day=date(2026, 4, 25), spends=(
+            Spend(category="public_transport", merchant="Renfe", amount=9.6,
+                  note="train to Xativa"),
+            Spend(category="entertainment", merchant="Castell de Xativa", amount=6.0,
+                  note="castle entrance"),
+            Spend(category="eating_out", merchant="Casa La Abuela Xativa", amount=24.5,
+                  note="arroz al horno in Xativa"),
+            Spend(category="coffee", merchant="Horno Xativa", amount=3.2),
+        )),
+    ),
 )  # fmt: skip
 
 PIETER = Person(
@@ -498,6 +551,17 @@ PIETER = Person(
               note="car service and new brake pads"),
         Event(day=date(2025, 12, 12), category="electronics", merchant="Vanden Borre",
               amount=699.0, note="new TV", account="credit"),
+    ),
+    day_trips=(
+        DayTrip(key="bruges-2026-07-11", place="Bruges", day=date(2026, 7, 11), spends=(
+            Spend(category="car", merchant="Parking Centrum Brugge", amount=12.0,
+                  note="parking in Bruges"),
+            Spend(category="entertainment", merchant="Boottochten Brugge", amount=15.0,
+                  note="canal boat tour"),
+            Spend(category="eating_out", merchant="Frituur Markt Brugge", amount=11.4),
+            Spend(category="gifts", merchant="Chocolaterie Sukerbuyc", amount=18.9,
+                  note="chocolates for mum"),
+        )),
     ),
 )  # fmt: skip
 
@@ -569,6 +633,17 @@ MARTA = Person(
         IncomeEvent(day=date(2026, 8, 20), category="other_income", source="Autoridade Tributaria",
                     amount=290.0, note="IRS refund"),
     ),
+    day_trips=(
+        DayTrip(key="sintra-2026-05-23", place="Sintra", day=date(2026, 5, 23), spends=(
+            Spend(category="public_transport", merchant="CP Comboios", amount=4.7,
+                  note="train to Sintra and back"),
+            Spend(category="entertainment", merchant="Parques de Sintra", amount=20.0,
+                  note="Pena palace"),
+            Spend(category="eating_out", merchant="Tascantiga Sintra", amount=16.5),
+            Spend(category="coffee", merchant="Piriquita", amount=5.6,
+                  note="travesseiros, of course"),
+        )),
+    ),
 )  # fmt: skip
 
 TOM = Person(
@@ -623,6 +698,15 @@ TOM = Person(
               note="new phone after I dropped mine", account="credit"),
         Event(day=date(2026, 11, 5), category="health", merchant="Huisartsenpraktijk De Pijp",
               amount=45.0, note="doctor visit, not covered"),
+    ),
+    day_trips=(
+        DayTrip(key="haarlem-2026-09-12", place="Haarlem", day=date(2026, 9, 12), spends=(
+            Spend(category="public_transport", merchant="NS", amount=9.2,
+                  note="train to Haarlem"),
+            Spend(category="entertainment", merchant="Frans Hals Museum", amount=20.0),
+            Spend(category="eating_out", merchant="Jopenkerk Haarlem", amount=27.4,
+                  note="beers and bitterballen in Haarlem"),
+        )),
     ),
 )  # fmt: skip
 

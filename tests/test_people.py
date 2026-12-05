@@ -42,7 +42,8 @@ def test_name_sets_cover_every_category():
 
 
 def _expense_categories(p: Person) -> list[str]:
-    return [x.category for x in (*p.bills, *p.habits, *p.events)]
+    spends = [sp for d in p.day_trips for sp in d.spends]
+    return [x.category for x in (*p.bills, *p.habits, *p.events, *spends)]
 
 
 @pytest.mark.parametrize("p", PEOPLE, ids=lambda p: p.key)
@@ -55,7 +56,8 @@ def test_categories_exist(p: Person):
 
 @pytest.mark.parametrize("p", PEOPLE, ids=lambda p: p.key)
 def test_dates_inside_period(p: Person):
-    days = [e.day for e in (*p.events, *p.income_events)] + [t.start for t in p.trips]
+    days = [e.day for e in (*p.events, *p.income_events, *p.day_trips)]
+    days += [t.start for t in p.trips]
     for d in days:
         assert START <= d < END, f"{p.key}: {d} outside the ledger period"
 
@@ -79,3 +81,10 @@ def test_catalog_prices_sane():
     for prod in PRODUCTS:
         lo, hi = prod.price
         assert 0 < lo <= hi < 50, prod.clean
+
+
+def test_everyone_has_a_day_trip():
+    for p in PEOPLE:
+        assert p.day_trips, p.key
+        for d in p.day_trips:
+            assert len(d.spends) >= 3 and any(sp.note for sp in d.spends)
