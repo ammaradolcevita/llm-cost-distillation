@@ -25,7 +25,8 @@ notes/
 
 # --- generated data (rebuilt from the seed: uv run distill make-ledgers) ---
 data/ledgers/
-data/cases/train.jsonl   # rebuilt from the seed; the frozen test.jsonl IS committed
+# training cases are rebuilt from the seed; the frozen data/cases/test.jsonl IS committed
+data/cases/train.jsonl
 *.duckdb
 *.duckdb.wal
 
