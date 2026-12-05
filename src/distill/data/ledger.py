@@ -396,8 +396,13 @@ STRUCTURAL = {"rent", "travel", "flights", "hotels"}
 NOON = time(12, 0)
 
 
-def write_duckdb(ledger: Ledger, path: Path) -> None:
-    """Write one ledger to a fresh DuckDB file (an old file at `path` is replaced)."""
+def write_duckdb(ledger: Ledger, path: Path, until: date | None = None) -> None:
+    """Write one ledger to a fresh DuckDB file (an old file at `path` is replaced).
+
+    `until`: keep only transactions up to that day (a snapshot "as of today"), so a
+    question asked on that day never sees future rows, like the real agent.
+    """
+    txs = [t for t in ledger.txs if until is None or t.day <= until]
     path.parent.mkdir(parents=True, exist_ok=True)
     path.unlink(missing_ok=True)
     p = ledger.person
@@ -425,9 +430,9 @@ def write_duckdb(ledger: Ledger, path: Path) -> None:
               "refund" if t.amount < 0 else t.kind, abs(t.amount),
               account_id[t.account], category_id[t.category], t.merchant, t.note, t.tags,
               t.trip, t.true_group, t.refund_of.id if t.refund_of else None)
-             for t in ledger.txs],
+             for t in txs],
         )  # fmt: skip
-        items = [(t.id, i) for t in ledger.txs for i in t.items]
+        items = [(t.id, i) for t in txs for i in t.items]
         con.executemany(
             "INSERT INTO _items VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             [(n, tx_id, i.name_raw, i.name_clean, i.item_type, i.quantity, i.quantity_unit,
