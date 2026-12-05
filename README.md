@@ -40,7 +40,7 @@ Execution accuracy (ASK) · field accuracy (RECORD) · valid-output rate · late
 ## Project layout
 
 ```
-src/distill/   the Python package: CLI, config, SQL sandbox, data generators (later: models, runner, scoring)
+src/distill/   the Python package: CLI, config, SQL sandbox, data generators, prompt, contestants, runner, scoring, costs, report
 configs/       settings in YAML: data.yaml (seed, people, months), prices.yaml (USD per 1M tokens),
                calibration.yaml (Eurostat spending shares)
 docs/          conventions.md (rules every model gets), datasheet.md (how the data is made)
@@ -59,7 +59,10 @@ uv run distill --version     # the command-line tool
 uv run distill show-config   # print the settings from configs/
 uv run distill make-ledgers  # build the 6 fake ledgers (data/ledgers/*.duckdb, seeded, ~2 s)
 uv run distill check-calibration  # compare their spending mix with Eurostat
-uv run distill make-cases    # exam questions -> data/cases/ (test.jsonl is frozen and committed)
+uv run distill make-cases    # exam cases -> data/cases/ (ASK + RECORD test sets are frozen and committed)
+uv run distill run --model fake-perfect --task ask   # put the test set to a model -> results/
+uv run distill score results/fake-perfect_ask.jsonl  # grade it by code (accuracy, 95% CI, errors, cost)
+uv run distill report        # every scored run in one table -> results/report.md
 uv run ruff check .          # lint
 uv run pytest                # tests
 ```
