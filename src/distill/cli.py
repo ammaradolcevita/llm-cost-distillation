@@ -6,6 +6,7 @@
     uv run distill check-calibration   # compare their spending mix with Eurostat
     uv run distill make-cases          # exam cases -> data/cases/{,record_}{train,test}.jsonl
     uv run distill run --model fake-perfect --task ask   # answers -> results/<model>_<task>.jsonl
+    uv run distill score results/fake-perfect_ask.jsonl  # grade them (code only)
 
 Later steps add subcommands here (cases, run, score, report).
 """
@@ -128,6 +129,52 @@ def run(model_name: str, task: str, limit: int | None, out_dir: Path = RESULTS_D
     return 0
 
 
+def score(results_path: Path) -> int:
+    """Grade one results file (code only, no model) and print the summary."""
+    import json
+
+    from distill.data.cases import load_cases
+    from distill.data.record_cases import load_record_cases
+    from distill.runner import load_records
+    from distill.scoring import score_run, summarise
+
+    records = load_records(results_path)
+    if not records:
+        print(f"{results_path} is empty.")
+        return 1
+    cases = {c.id: c for c in load_cases(CASES_DIR / "test.jsonl")}
+    cases |= {c.id: c for c in load_record_cases(CASES_DIR / "record_test.jsonl")}
+    scores = score_run(records, cases)
+    summary = summarise(scores, records)
+    stem = results_path.name.removesuffix(".jsonl")
+    scored = results_path.with_name(f"{stem}.scores.jsonl")
+    scored.write_text("".join(s.model_dump_json() + "\n" for s in scores), encoding="utf-8")
+    results_path.with_name(f"{stem}.summary.json").write_text(
+        json.dumps(summary, indent=2), encoding="utf-8"
+    )
+
+    def pct(r: dict) -> str:
+        low, high = r["ci95"]
+        return f"{r['rate']:6.1%}  (95% CI {low:.1%}-{high:.1%}, {r['k']}/{r['n']})"
+
+    print(f"{summary['model']} · {summary['task'].upper()} · prompt {summary['prompt_version']}")
+    print(f"  accuracy          {pct(summary['accuracy'])}")
+    if summary["task"] == "ask":
+        print(f"  known types       {pct(summary['known_types'])}")
+        print(f"  held-out types    {pct(summary['held_out_types'])}")
+        f = summary["faithfulness"]
+        mean = "n/a" if f["mean"] is None else f"{f['mean']:.1%}"
+        print(f"  faithfulness      {mean} (answers with numbers: {f['answers_with_numbers']})")
+    else:
+        print(f"  asked when should {pct(summary['asked_when_it_should'])}")
+        print(f"  asked needlessly  {pct(summary['asked_needlessly'])}")
+        for name, r in summary["fields"].items():
+            print(f"    {name:<15} {pct(r)}")
+    print(f"  errors            {summary['errors'] or 'none'}")
+    print(f"  -> {scored.name}, {stem}.summary.json")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="distill",
@@ -146,6 +193,8 @@ def main(argv: list[str] | None = None) -> int:
                                                          "fake-rule-breaker"])  # fmt: skip
     run_p.add_argument("--task", required=True, choices=["ask", "record"])
     run_p.add_argument("--limit", type=int, help="only the first N cases")
+    score_p = sub.add_parser("score", help="grade a results file (code only, no model)")
+    score_p.add_argument("results", type=Path, help="e.g. results/fake-perfect_ask.jsonl")
 
     args = parser.parse_args(argv)
     if args.command == "show-config":
@@ -158,6 +207,8 @@ def main(argv: list[str] | None = None) -> int:
         return make_cases()
     elif args.command == "run":
         return run(args.model, args.task, args.limit)
+    elif args.command == "score":
+        return score(args.results)
     else:
         parser.print_help()
     return 0
