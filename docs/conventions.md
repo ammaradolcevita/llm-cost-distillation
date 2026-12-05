@@ -36,14 +36,44 @@ their first and last day.
 
 - A category question includes its sub-categories: use `top_category` when the
   category has children (see `v_categories.parent`).
-- "How many times" / "how many purchases" counts transactions (rows), not items.
-- An item group ("sweets", "meat", "dairy") means the receipt items of that kind in
-  `v_items`, by price after discount (`price_eur`), **plus** purchases without a
-  receipt whose note says they were that kind (for example a market purchase with the
-  note "ribeye steak" counts as meat).
-- Receipt lines with `item_type` `deposit` (bottle deposit) or `bag` belong to no item
-  group, but they are part of the purchase total.
+- "How many times" / "how many purchases" counts purchases (rows of `v_spending` with
+  a positive amount), not items. Refunds are not purchases.
+- "When did I last pay / buy at X" = the date of the most recent purchase there.
 - Names (merchant, category) are given exactly as they appear in the data.
+
+## Item groups
+
+An item group ("sweets", "meat") means the receipt lines of that kind in `v_items`, by
+price after discount (`price_eur`), **plus** grocery purchases (the groceries category,
+whatever its name in your data) that have no receipt lines and whose note says they
+were that kind: a market purchase with the note "ribeye steak" counts as meat. Gifts,
+cafes and restaurants never count toward an item group, whatever their note says. The data has no group column: decide from `item_type`, `name_clean` and
+`name_raw`, using these definitions.
+
+| Group | What belongs to it |
+|---|---|
+| dairy | milk, yoghurt, cheese, butter, eggs, plant drinks (oat drink), chocolate milk |
+| meat | chicken, beef, pork, bacon, sausages, ham |
+| fish | fish and seafood, also canned tuna |
+| fruit and vegetables | fresh fruit and vegetables (frozen ones are "frozen") |
+| bakery | bread, baguettes, croissants |
+| sweets | chocolate, candy, biscuits, cookies, ice cream, sweet pastries (stroopwafels, pasteis de nata) |
+| snacks | crisps, nuts |
+| drinks | water, juice, soft drinks (non-alcoholic) |
+| alcohol | beer, wine |
+| pantry | pasta, rice, sauces, oil, oats, coffee beans, spreads, olives |
+| frozen | frozen meals and vegetables |
+| household | cleaning products, toilet paper, kitchen roll |
+| personal care | toothpaste, shampoo |
+
+Receipt lines with `item_type` `deposit` (bottle deposit) or `bag` belong to no group,
+but they are part of the purchase total. Flowers belong to no group.
+
+## Trips
+
+- A trip with a tag (`tags` contains `trip-valencia`) costs everything with that tag,
+  including the flight booked weeks before.
+- A day out without a tag ("my day in The Hague") costs everything spent on that day.
 
 ## Averages and comparisons
 
