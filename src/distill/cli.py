@@ -5,6 +5,7 @@
     uv run distill make-ledgers        # fake people -> data/ledgers/<person>.duckdb
     uv run distill check-calibration   # compare their spending mix with Eurostat
     uv run distill make-cases          # exam cases -> data/cases/{,record_}{train,test}.jsonl
+    uv run distill run --model fake-perfect --task ask   # answers -> results/<model>_<task>.jsonl
 
 Later steps add subcommands here (cases, run, score, report).
 """
@@ -97,6 +98,36 @@ def make_cases(snapshot_dir: Path = LEDGER_DIR, out_dir: Path = CASES_DIR) -> in
     return 0
 
 
+RESULTS_DIR = CONFIG_DIR.parent / "results"
+
+
+def run(model_name: str, task: str, limit: int | None, out_dir: Path = RESULTS_DIR) -> int:
+    """Put the frozen test cases to one model. Only fake models exist so far (step 6a)."""
+    from collections import Counter
+
+    from distill.contestants.fake import FAKES
+    from distill.data.cases import load_cases
+    from distill.data.record_cases import load_record_cases
+    from distill.runner import run_cases
+
+    if task == "ask":
+        cases = load_cases(CASES_DIR / "test.jsonl")
+    else:
+        cases = load_record_cases(CASES_DIR / "record_test.jsonl")
+    cases = cases[:limit] if limit else cases
+    missing = {c.person for c in cases if not any(LEDGER_DIR.glob(f"{c.person}_*.duckdb"))}
+    if missing:
+        print(f"No snapshots for {sorted(missing)}: run `uv run distill make-cases` first.")
+        return 1
+    model = FAKES[model_name](cases, LEDGER_DIR)
+    out = out_dir / f"{model_name}_{task}.jsonl"
+    records = run_cases(model, cases, LEDGER_DIR, out)
+    calls = sum(len(r.tool_calls) for r in records)
+    print(f"{model.name} on {len(records)} {task.upper()} cases -> {out}")
+    print(f"  status: {dict(Counter(r.status for r in records))}  queries run: {calls}")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="distill",
@@ -110,6 +141,11 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("make-ledgers", help="generate the fake people's ledgers (data/ledgers/)")
     sub.add_parser("check-calibration", help="compare spending mix with Eurostat shares")
     sub.add_parser("make-cases", help="build the ASK and RECORD exam cases (data/cases/)")
+    run_p = sub.add_parser("run", help="put the frozen test cases to a model (results/)")
+    run_p.add_argument("--model", required=True, choices=["fake-perfect", "fake-broken",
+                                                         "fake-rule-breaker"])  # fmt: skip
+    run_p.add_argument("--task", required=True, choices=["ask", "record"])
+    run_p.add_argument("--limit", type=int, help="only the first N cases")
 
     args = parser.parse_args(argv)
     if args.command == "show-config":
@@ -120,6 +156,8 @@ def main(argv: list[str] | None = None) -> int:
         return check_calibration()
     elif args.command == "make-cases":
         return make_cases()
+    elif args.command == "run":
+        return run(args.model, args.task, args.limit)
     else:
         parser.print_help()
     return 0

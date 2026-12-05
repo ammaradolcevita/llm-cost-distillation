@@ -49,3 +49,6 @@ build/
 
 # --- local Claude Code state ---
 .claude/
+
+# model answers from runs (fake-model runs are rebuilt in a second; real runs get committed on purpose later)
+results/*.jsonl
