@@ -22,7 +22,7 @@ from __future__ import annotations
 import calendar
 import random
 from collections import Counter, defaultdict
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 from datetime import date, timedelta
 from decimal import Decimal
@@ -511,7 +511,7 @@ def build_all(cfg: DataConfig, snapshot_dir: Path) -> tuple[list[AskCase], list[
     return train, test
 
 
-def to_jsonl(cases: list[AskCase]) -> str:
+def to_jsonl(cases: Sequence[BaseModel]) -> str:
     return "".join(c.model_dump_json() + "\n" for c in cases)
 
 
@@ -520,14 +520,17 @@ def load_cases(path: Path) -> list[AskCase]:
         return [AskCase.model_validate_json(line) for line in f if line.strip()]
 
 
-def save_cases(train: list[AskCase], test: list[AskCase], out_dir: Path) -> None:
-    """Write both files. The test file is frozen: if it exists, it must stay identical."""
+def save_cases(
+    train: Sequence[BaseModel], test: Sequence[BaseModel], out_dir: Path, prefix: str = ""
+) -> None:
+    """Write `<prefix>train.jsonl` and `<prefix>test.jsonl` (ASK: no prefix; RECORD:
+    "record_"). The test file is frozen: if it exists, it must stay identical."""
     out_dir.mkdir(parents=True, exist_ok=True)
-    test_path, new_test = out_dir / "test.jsonl", to_jsonl(test)
+    test_path, new_test = out_dir / f"{prefix}test.jsonl", to_jsonl(test)
     if test_path.exists() and test_path.read_text(encoding="utf-8") != new_test:
         raise FrozenTestSetError(
             f"{test_path.name} is frozen and the new one would differ. The generator or the "
             "data changed. Find out why; only delete the file on purpose (visible in git)."
         )
     test_path.write_text(new_test, encoding="utf-8")
-    (out_dir / "train.jsonl").write_text(to_jsonl(train), encoding="utf-8")
+    (out_dir / f"{prefix}train.jsonl").write_text(to_jsonl(train), encoding="utf-8")

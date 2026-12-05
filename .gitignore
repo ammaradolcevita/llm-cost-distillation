@@ -27,6 +27,7 @@ notes/
 data/ledgers/
 # training cases are rebuilt from the seed; the frozen data/cases/test.jsonl IS committed
 data/cases/train.jsonl
+data/cases/record_train.jsonl
 *.duckdb
 *.duckdb.wal
 

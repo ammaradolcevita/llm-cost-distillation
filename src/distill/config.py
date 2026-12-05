@@ -23,6 +23,8 @@ class CasesConfig(BaseModel):
     test_per_type: int = Field(gt=0)
     train_todays: int = Field(gt=0)
     train_per_type: int = Field(gt=0)
+    test_record_per_kind: int = Field(gt=0)
+    train_record_per_kind: int = Field(gt=0)
 
 
 class DataConfig(BaseModel):

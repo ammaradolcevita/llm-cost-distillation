@@ -25,7 +25,7 @@ Self-hosting isn't free either, so this project calculates the **break-even poin
 ## Tasks (all data is synthetic)
 
 - **ASK:** a question about spending (*"how much did I spend on eating out last month?"*, *"what did the Valencia ticket cost?"*) → a query, run on a made-up ledger.
-- **RECORD:** a short chat message (*"groceries at Albert Heijn 23,40 yesterday"*) → amount, currency, date, merchant, category, account.
+- **RECORD:** a short chat message (*"groceries at Albert Heijn 23,40 yesterday"*) → one transaction (type, euros, date, account, category, merchant, note; foreign money as units + currency), or a question back when a fact is missing (no amount, no euro amount).
 
 Every case has a known correct answer: code builds the ledger, picks the question and computes the answer first; a model only phrases the message ("labels by construction"). The test set is frozen and never used for training.
 

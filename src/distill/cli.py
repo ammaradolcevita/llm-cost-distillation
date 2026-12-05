@@ -4,7 +4,7 @@
     uv run distill show-config
     uv run distill make-ledgers        # fake people -> data/ledgers/<person>.duckdb
     uv run distill check-calibration   # compare their spending mix with Eurostat
-    uv run distill make-cases          # exam questions -> data/cases/{train,test}.jsonl
+    uv run distill make-cases          # exam cases -> data/cases/{,record_}{train,test}.jsonl
 
 Later steps add subcommands here (cases, run, score, report).
 """
@@ -73,17 +73,27 @@ def make_cases(snapshot_dir: Path = LEDGER_DIR, out_dir: Path = CASES_DIR) -> in
     from collections import Counter
 
     from distill.data.cases import FrozenTestSetError, build_all, save_cases
+    from distill.data.record_cases import build_all_record, save_record_cases
 
-    train, test = build_all(load_data_config(), snapshot_dir)
+    cfg = load_data_config()
+    train, test = build_all(cfg, snapshot_dir)
+    rec_train, rec_test = build_all_record(cfg)
     try:
         save_cases(train, test, out_dir)
+        save_record_cases(rec_train, rec_test, out_dir)
     except FrozenTestSetError as e:
         print(f"Refused: {e}")
         return 1
+    print("ASK")
     for name, cases in (("train", train), ("test", test)):
         held = sum(c.held_out for c in cases)
-        print(f"{name}: {len(cases)} cases ({held} held-out) -> {out_dir / (name + '.jsonl')}")
-    print("per type (test):", dict(sorted(Counter(c.qtype for c in test).items())))
+        print(f"  {name}: {len(cases)} cases ({held} held-out) -> {out_dir / (name + '.jsonl')}")
+    print("  per type (test):", dict(sorted(Counter(c.qtype for c in test).items())))
+    print("RECORD")
+    for name, cases in (("train", rec_train), ("test", rec_test)):
+        asks = sum(c.answer["action"] == "ask" for c in cases)
+        path = out_dir / f"record_{name}.jsonl"
+        print(f"  {name}: {len(cases)} messages ({asks} should ask) -> {path}")
     return 0
 
 
@@ -99,7 +109,7 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("show-config", help="print the loaded settings from configs/")
     sub.add_parser("make-ledgers", help="generate the fake people's ledgers (data/ledgers/)")
     sub.add_parser("check-calibration", help="compare spending mix with Eurostat shares")
-    sub.add_parser("make-cases", help="build the exam questions (data/cases/)")
+    sub.add_parser("make-cases", help="build the ASK and RECORD exam cases (data/cases/)")
 
     args = parser.parse_args(argv)
     if args.command == "show-config":

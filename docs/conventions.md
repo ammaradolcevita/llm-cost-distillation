@@ -106,3 +106,40 @@ Reply with one JSON object:
 Usually `values` has one entry. When the question asks for several things (for
 example "my top 3 categories"), give them all; order does not matter. Every number in
 the explanation must come from the data you fetched.
+
+## Recording a transaction (RECORD)
+
+A chat message such as *"Paid 12.40 at Bolt yesterday"* becomes one transaction:
+
+```json
+{"action": "record", "transaction": {"type": "expense", "amount_eur": 12.40,
+ "date": "2026-11-18", "account": "Everyday account", "category": "Taxis & rides",
+ "merchant": "Bolt", "note": null}}
+```
+
+- **type:** `expense` (a purchase), `refund` (money back from a shop), `income`
+  (money in), `transfer` (between the user's own accounts).
+- **amount_eur:** euros, positive (the type gives the direction).
+- **date:** no date in the message means today. "On Saturday" (a weekday name) means
+  the most recent such day before today. "On 3 November" means the most recent
+  3 November up to today.
+- **account:** an account name from the context. No account in the message means the
+  default account. A refund goes back to the account the purchase was paid from.
+- **category:** a category name from the context, as specific as possible (the
+  category, not its parent); for a merchant the user has used before, the same
+  category as before. Required for expenses and refunds.
+- **merchant:** the shop or payer as the user wrote it. **note:** why, if the user
+  says why ("late from the client office"); otherwise null.
+- **Cash from an ATM** is a `transfer` from the default account (`account`) to the cash
+  account (`to_account`), with no category.
+- **Foreign money:** `units` is the amount paid and `unit` its currency code (GBP,
+  USD, CHF); `amount_eur` is what the bank charged in euros.
+
+**When to ask instead.** Never invent a fact you cannot know. Reply
+
+```json
+{"action": "ask", "missing": "amount", "question": "How much was it?"}
+```
+
+when the message has no amount (`"missing": "amount"`), or when it was paid in a
+foreign currency and the euro amount is not given (`"missing": "eur_amount"`).

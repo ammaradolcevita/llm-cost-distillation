@@ -13,3 +13,6 @@ cases:
   test_per_type: 2    # -> about 300 test questions (all 16 types)
   train_todays: 8     # per train person
   train_per_type: 3   # -> about 1,300 training questions (no held-out types)
+  # RECORD chat messages (step 5c): 12 case kinds, on the same "today" dates
+  test_record_per_kind: 1    # -> 120 test messages (2 people x 5 days x 12 kinds)
+  train_record_per_kind: 1   # -> 384 training messages
