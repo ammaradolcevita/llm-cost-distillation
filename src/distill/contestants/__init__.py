@@ -26,6 +26,7 @@ class Turn(BaseModel):
     sql: str | None = None  # set = "please run this query"
     input_tokens: int = 0
     output_tokens: int = 0
+    cached: bool = False  # True: served from the response cache (no new cost)
 
 
 class Model(Protocol):
