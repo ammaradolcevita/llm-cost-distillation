@@ -21,7 +21,8 @@ from __future__ import annotations
 
 import calendar
 import random
-from collections.abc import Callable
+from collections import Counter, defaultdict
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from datetime import date, timedelta
 from decimal import Decimal
@@ -31,7 +32,8 @@ from typing import Any
 from pydantic import BaseModel, ConfigDict
 
 from distill.answers import make_expected
-from distill.data.ledger import Ledger, Tx, write_duckdb
+from distill.data.catalog import ITEM_GROUPS, PRODUCTS
+from distill.data.ledger import Ledger, Tx, money, write_duckdb
 from distill.data.people import EXPENSE_TREE, NAME_SETS
 
 MONTHS = list(calendar.month_name)[1:]
@@ -51,6 +53,7 @@ class AskCase(BaseModel):
     question: str  # plain template wording
     answer: dict[str, Any]  # {"type": "money", "values": ["35.90"]}
     sql: str  # reference SQL: one correct solution (never shown to models)
+    held_out: bool = False  # a question type that never appears in training
 
 
 # ---------- periods, exactly as in docs/conventions.md ----------
@@ -74,6 +77,13 @@ def resolve_period(kind: str, today: date, month: int | None = None) -> tuple[da
         return monday, monday + timedelta(days=6), "last week"
     if kind == "last_30_days":
         return today - timedelta(days=29), today, "in the last 30 days"
+    if kind in ("last_3_months", "last_6_months"):
+        n = int(kind.split("_")[1])
+        last = today.replace(day=1) - timedelta(days=1)  # end of last month
+        first = last.replace(day=1)
+        for _ in range(n - 1):
+            first = (first - timedelta(days=1)).replace(day=1)
+        return first, last, f"over the last {n} months"
     if kind == "this_year":
         return date(today.year, 1, 1), today, "this year"
     if kind == "named_month":
@@ -237,6 +247,159 @@ def income_total(ctx: Context) -> Built:
     return f"How much money came in {words}?", params, _answer("money", [total]), sql
 
 
+def top_category(ctx: Context) -> Built:
+    first, last, words, params = ctx.period()
+    totals: dict[str, Decimal] = defaultdict(Decimal)
+    for t in ctx.in_period(ctx.spending, first, last):
+        if t.category != "rent":
+            totals[ctx.names[t.category]] += t.amount
+    ranked = sorted(totals.items(), key=lambda kv: (-kv[1], kv[0]))
+    if not ranked or ranked[0][1] <= 0 or (len(ranked) > 1 and ranked[0][1] == ranked[1][1]):
+        return None  # nothing spent, or a tie
+    rent = ctx.names["rent"]
+    sql = (f"SELECT category FROM v_spending WHERE category <> {_sql_text(rent)} "
+           f"AND {_between(first, last)} "
+           f"GROUP BY category ORDER BY sum(amount_eur) DESC LIMIT 1")  # fmt: skip
+    q = f"Apart from rent, which category did I spend the most on {words}?"
+    return q, params, _answer("text", [ranked[0][0]]), sql
+
+
+def monthly_average(ctx: Context) -> Built:
+    """Held out of training."""
+    kind = ctx.rng.choice(("last_3_months", "last_6_months"))
+    first, last, words = resolve_period(kind, ctx.today)
+    n = 3 if kind == "last_3_months" else 6
+    column, name, hits = ctx.category()
+    exact = _total(ctx.in_period(hits, first, last)) / n
+    if (exact * 1000) % 10 == 5:
+        # Exactly half a cent (76.485): DuckDB divides decimals as floating point and may
+        # round it down, while Postgres (the real agent) rounds it up. Not the model's
+        # fault, so such cases are skipped.
+        return None
+    average = money(exact)
+    sql = (f"SELECT round(coalesce(sum(amount_eur), 0) / {n}, 2) FROM v_spending "
+           f"WHERE {column} = {_sql_text(name)} AND {_between(first, last)}")  # fmt: skip
+    params = {"period": kind, "from": first.isoformat(), "to": last.isoformat(), "category": name}
+    q = f"On average, how much did I spend per month on {name} {words}?"
+    return q, params, _answer("money", [average]), sql
+
+
+def comparison(ctx: Context) -> Built:
+    """Held out of training. Two whole months before this month (at most 12 back)."""
+    months = []
+    first = ctx.today.replace(day=1)
+    for _ in range(12):
+        first = (first - timedelta(days=1)).replace(day=1)
+        if first < ctx.ledger.start:
+            break
+        months.append(first)
+    a, b = sorted(ctx.rng.sample(months, 2))
+    column, name, hits = ctx.category()
+    ranges = [month_range(m.year, m.month) for m in (a, b)]
+    ta, tb = (_total(ctx.in_period(hits, f, last)) for f, last in ranges)
+    if ta == tb:
+        return None  # a tie (also: nothing in either month)
+    na, nb = MONTHS[a.month - 1], MONTHS[b.month - 1]
+    part = "SELECT coalesce(sum(amount_eur), 0) AS s FROM v_spending WHERE {} = {} AND {}"
+    sql = (f"WITH a AS ({part.format(column, _sql_text(name), _between(*ranges[0]))}), "
+           f"b AS ({part.format(column, _sql_text(name), _between(*ranges[1]))}) "
+           f"SELECT CASE WHEN a.s > b.s THEN {_sql_text(na)} "
+           f"ELSE {_sql_text(nb)} END FROM a, b")  # fmt: skip
+    params = {"category": name, "month_a": a.isoformat(), "month_b": b.isoformat()}
+    q = f"Did I spend more on {name} in {na} or in {nb}?"
+    return q, params, _answer("text", [na if ta > tb else nb]), sql
+
+
+def account_total(ctx: Context) -> Built:
+    first, last, words, params = ctx.period()
+    accounts = ctx.ledger.person.accounts
+    role = ctx.rng.choice(sorted(accounts))
+    name = accounts[role].name
+    hits = [t for t in ctx.in_period(ctx.spending, first, last) if t.account == role]
+    sql = (f"SELECT coalesce(sum(s.amount_eur), 0) FROM v_spending s "
+           f"JOIN v_accounts a ON a.id = s.account_id "
+           f"WHERE a.name = {_sql_text(name)} AND s.{_between(first, last)}")  # fmt: skip
+    params |= {"account": name}
+    q = f"How much did I pay from my {name} {words}?"
+    return q, params, _answer("money", [_total(hits)]), sql
+
+
+def trip_total(ctx: Context) -> Built:
+    done = [t for t in ctx.ledger.person.trips if t.start + timedelta(days=t.nights) <= ctx.today]
+    if not done:
+        return None
+    trip = ctx.rng.choice(done)
+    total = _total([t for t in ctx.spending if t.trip == trip.key])
+    tag = f"trip-{trip.place.lower()}"
+    sql = f"SELECT sum(amount_eur) FROM v_spending WHERE list_contains(tags, {_sql_text(tag)})"
+    q = f"How much did my trip to {trip.place} cost in total?"
+    return q, {"trip": trip.key}, _answer("money", [total]), sql
+
+
+def day_trip_total(ctx: Context) -> Built:
+    done = [d for d in ctx.ledger.person.day_trips if d.day <= ctx.today]
+    if not done:
+        return None
+    trip = ctx.rng.choice(done)
+    total = _total([t for t in ctx.spending if t.trip == trip.key])
+    sql = f"SELECT sum(amount_eur) FROM v_spending WHERE day = {_sql_date(trip.day)}"
+    q = f"How much did I spend on my day out in {trip.place}?"
+    return q, {"trip": trip.key}, _answer("money", [total]), sql
+
+
+GROUP_WORDS = {"fruit_veg": "fruit and vegetables", "personal_care": "personal care"}
+
+
+def item_group_total(ctx: Context) -> Built:
+    """Receipt lines of a hidden group + no-receipt market buys whose note is that group."""
+    first, last, words, params = ctx.period()
+    group = ctx.rng.choice(ITEM_GROUPS)
+    period = ctx.in_period(ctx.spending, first, last)
+    total = sum((i.price_eur for t in period for i in t.items if i.group == group), Decimal(0))
+    total += _total([t for t in period if t.true_group == group])
+    types = ", ".join(_sql_text(x) for x in sorted({p.item_type for p in PRODUCTS
+                                                     if p.group == group}))  # fmt: skip
+    sql = (f"SELECT (SELECT coalesce(sum(price_eur), 0) FROM v_items "
+           f"WHERE item_type IN ({types}) AND {_between(first, last)})")  # fmt: skip
+    market = ctx.ledger.person.market
+    notes = sorted({b.note for b in market.buys if b.group == group}) if market else []
+    if notes:
+        sql += (f" + (SELECT coalesce(sum(amount_eur), 0) FROM v_spending "
+                f"WHERE merchant = {_sql_text(market.name)} "
+                f"AND note IN ({', '.join(map(_sql_text, notes))}) "
+                f"AND {_between(first, last)})")  # fmt: skip
+    group_words = GROUP_WORDS.get(group, group)
+    params |= {"group": group_words}
+    q = f"How much did I spend on {group_words} {words}?"
+    return q, params, _answer("money", [total]), sql
+
+
+def _unique_note(ctx: Context) -> Tx | None:
+    """A purchase (not groceries, not a refund) whose note appears only once so far."""
+    counts = Counter(t.note for t in ctx.spending if t.note)
+    options = [t for t in ctx.spending if t.note and counts[t.note] == 1 and t.amount > 0
+               and t.category != "groceries"]  # fmt: skip
+    return ctx.rng.choice(options) if options else None
+
+
+def note_date(ctx: Context) -> Built:
+    tx = _unique_note(ctx)
+    if tx is None:
+        return None
+    sql = f"SELECT day FROM v_spending WHERE note = {_sql_text(tx.note)}"
+    q = f'When did I pay for "{tx.note}"?'
+    return q, {"note": tx.note}, _answer("date", [tx.day]), sql
+
+
+def note_merchant(ctx: Context) -> Built:
+    tx = _unique_note(ctx)
+    if tx is None:
+        return None
+    sql = f"SELECT merchant FROM v_spending WHERE note = {_sql_text(tx.note)}"
+    q = f'Where did I pay for "{tx.note}"?'
+    return q, {"note": tx.note}, _answer("text", [tx.merchant]), sql
+
+
 QUESTION_TYPES: dict[str, Callable[[Context], Built]] = {
     "period_total": period_total,
     "category_total": category_total,
@@ -245,7 +408,18 @@ QUESTION_TYPES: dict[str, Callable[[Context], Built]] = {
     "biggest_purchase": biggest_purchase,
     "last_purchase": last_purchase,
     "income_total": income_total,
+    "top_category": top_category,
+    "monthly_average": monthly_average,
+    "comparison": comparison,
+    "account_total": account_total,
+    "trip_total": trip_total,
+    "day_trip_total": day_trip_total,
+    "item_group_total": item_group_total,
+    "note_date": note_date,
+    "note_merchant": note_merchant,
 }
+# Never in training, only in the test set: did the model learn the skill, or the pattern?
+HELD_OUT = frozenset({"monthly_average", "comparison"})
 
 
 # ---------- building many cases ----------
@@ -271,15 +445,22 @@ def write_snapshots(ledger: Ledger, todays: list[date], out_dir: Path) -> list[P
     return paths
 
 
-def make_ask_cases(ledger: Ledger, todays: list[date], per_type: int, seed: int) -> list[AskCase]:
-    """`per_type` cases of every question type for each "today" of one person."""
+def make_ask_cases(
+    ledger: Ledger,
+    todays: list[date],
+    per_type: int,
+    seed: int,
+    types: Iterable[str] | None = None,
+) -> list[AskCase]:
+    """`per_type` cases of each question type (default: all) for each "today" of one person."""
     person = ledger.person
     cases: list[AskCase] = []
     seen: set[str] = set()
     for today in todays:
         rng = random.Random(f"{seed}-{person.key}-{today}-cases")
         ctx = Context(ledger, today, rng)
-        for qtype, build in QUESTION_TYPES.items():
+        for qtype in types or QUESTION_TYPES:
+            build = QUESTION_TYPES[qtype]
             made, tries = 0, 0
             while made < per_type and tries < per_type * 20:
                 tries += 1
@@ -297,6 +478,6 @@ def make_ask_cases(ledger: Ledger, todays: list[date], per_type: int, seed: int)
                 cases.append(AskCase(
                     id=f"ask-{person.key}-{today:%m%d}-{qtype}-{made}", split=person.split,
                     person=person.key, today=today, qtype=qtype, params=params,
-                    question=question, answer=answer, sql=sql,
+                    question=question, answer=answer, sql=sql, held_out=qtype in HELD_OUT,
                 ))  # fmt: skip
     return cases
