@@ -7,6 +7,7 @@
     uv run distill make-cases          # exam cases -> data/cases/{,record_}{train,test}.jsonl
     uv run distill run --model fake-perfect --task ask   # answers -> results/<model>_<task>.jsonl
     uv run distill score results/fake-perfect_ask.jsonl  # grade them (code only)
+    uv run distill report                                # all runs in one table
 
 Later steps add subcommands here (cases, run, score, report).
 """
@@ -102,13 +103,26 @@ def make_cases(snapshot_dir: Path = LEDGER_DIR, out_dir: Path = CASES_DIR) -> in
 RESULTS_DIR = CONFIG_DIR.parent / "results"
 
 
-def run(model_name: str, task: str, limit: int | None, out_dir: Path = RESULTS_DIR) -> int:
-    """Put the frozen test cases to one model. Only fake models exist so far (step 6a)."""
+CACHE_DIR = CONFIG_DIR.parent / "cache"
+
+
+def run(
+    model_name: str,
+    task: str,
+    limit: int | None,
+    max_usd: float | None = None,
+    out_dir: Path = RESULTS_DIR,
+) -> int:
+    """Put the frozen test cases to one model: estimate first, then run under the cap.
+    Only fake models exist so far; real ones (steps 8-11) go through the same checks."""
     from collections import Counter
 
+    from distill.cache import CachedModel
     from distill.contestants.fake import FAKES
-    from distill.data.cases import load_cases
+    from distill.costs import Budget, PriceMissing, estimate, price_of, refuse_reason
+    from distill.data.cases import load_cases, snapshot_name
     from distill.data.record_cases import load_record_cases
+    from distill.prompt import build_system_prompt
     from distill.runner import run_cases
 
     if task == "ask":
@@ -120,12 +134,33 @@ def run(model_name: str, task: str, limit: int | None, out_dir: Path = RESULTS_D
     if missing:
         print(f"No snapshots for {sorted(missing)}: run `uv run distill make-cases` first.")
         return 1
+    try:
+        price = price_of(model_name)
+    except PriceMissing as e:
+        print(f"Refused: {e}.")
+        return 1
+    first = LEDGER_DIR / snapshot_name(cases[0].person, cases[0].today)
+    est = estimate(task, len(cases), len(build_system_prompt(task, first, cases[0].today)), price)
+    print(f"Estimate: {est.cases} cases, ~{est.input_tokens:,} input + ~{est.output_tokens:,} "
+          f"output tokens -> ~${est.usd:.2f} (rough; the cap below is the real guard)")  # fmt: skip
+    reason = refuse_reason(est, price, max_usd)
+    if reason:
+        print(f"Refused: {reason}.")
+        return 1
     model = FAKES[model_name](cases, LEDGER_DIR)
+    cached = None if model_name.startswith("fake") else CachedModel(model, CACHE_DIR)
+    budget = Budget(max_usd, price) if max_usd is not None else None
     out = out_dir / f"{model_name}_{task}.jsonl"
-    records = run_cases(model, cases, LEDGER_DIR, out)
+    records = run_cases(cached or model, cases, LEDGER_DIR, out, budget)
     calls = sum(len(r.tool_calls) for r in records)
     print(f"{model.name} on {len(records)} {task.upper()} cases -> {out}")
     print(f"  status: {dict(Counter(r.status for r in records))}  queries run: {calls}")
+    if cached:
+        print(f"  cache: {cached.hits} replies reused, {cached.misses} new")
+    if budget:
+        print(f"  spent ${budget.spent:.4f} of ${budget.max_usd:.2f}")
+        if len(records) < len(cases):
+            print(f"  STOPPED by the cap after {len(records)} of {len(cases)} cases.")
     return 0
 
 
@@ -133,6 +168,7 @@ def score(results_path: Path) -> int:
     """Grade one results file (code only, no model) and print the summary."""
     import json
 
+    from distill.costs import PriceMissing, price_of
     from distill.data.cases import load_cases
     from distill.data.record_cases import load_record_cases
     from distill.runner import load_records
@@ -145,7 +181,11 @@ def score(results_path: Path) -> int:
     cases = {c.id: c for c in load_cases(CASES_DIR / "test.jsonl")}
     cases |= {c.id: c for c in load_record_cases(CASES_DIR / "record_test.jsonl")}
     scores = score_run(records, cases)
-    summary = summarise(scores, records)
+    try:
+        price = price_of(records[0].model)
+    except PriceMissing:
+        price = None  # scored anyway; cost stays empty, never guessed
+    summary = summarise(scores, records, price)
     stem = results_path.name.removesuffix(".jsonl")
     scored = results_path.with_name(f"{stem}.scores.jsonl")
     scored.write_text("".join(s.model_dump_json() + "\n" for s in scores), encoding="utf-8")
@@ -171,7 +211,21 @@ def score(results_path: Path) -> int:
         for name, r in summary["fields"].items():
             print(f"    {name:<15} {pct(r)}")
     print(f"  errors            {summary['errors'] or 'none'}")
+    cost = summary["cost_usd"]
+    if cost["total"] is not None:
+        print(f"  cost              ${cost['total']:.4f} total, ${cost['billed']:.4f} billed")
     print(f"  -> {scored.name}, {stem}.summary.json")
+    return 0
+
+
+def report(results_dir: Path = RESULTS_DIR) -> int:
+    """One table of every scored run (results/*.summary.json) -> results/report.md."""
+    from distill.report import load_summaries, make_report
+
+    text = make_report(load_summaries(results_dir))
+    (results_dir / "report.md").write_text(text, encoding="utf-8")
+    print(text)
+    print(f"-> {results_dir / 'report.md'}")
     return 0
 
 
@@ -193,8 +247,10 @@ def main(argv: list[str] | None = None) -> int:
                                                          "fake-rule-breaker"])  # fmt: skip
     run_p.add_argument("--task", required=True, choices=["ask", "record"])
     run_p.add_argument("--limit", type=int, help="only the first N cases")
+    run_p.add_argument("--max-usd", type=float, help="hard spending cap; required for paid models")
     score_p = sub.add_parser("score", help="grade a results file (code only, no model)")
     score_p.add_argument("results", type=Path, help="e.g. results/fake-perfect_ask.jsonl")
+    sub.add_parser("report", help="one table of all scored runs (results/report.md)")
 
     args = parser.parse_args(argv)
     if args.command == "show-config":
@@ -206,9 +262,11 @@ def main(argv: list[str] | None = None) -> int:
     elif args.command == "make-cases":
         return make_cases()
     elif args.command == "run":
-        return run(args.model, args.task, args.limit)
+        return run(args.model, args.task, args.limit, args.max_usd)
     elif args.command == "score":
         return score(args.results)
+    elif args.command == "report":
+        return report()
     else:
         parser.print_help()
     return 0

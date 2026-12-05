@@ -53,3 +53,6 @@ build/
 # model answers from runs (fake-model runs are rebuilt in a second; real runs get committed on purpose later)
 results/*.jsonl
 results/*.json
+results/*.md
+# response cache: local copies of model replies (rebuilt by running again)
+cache/

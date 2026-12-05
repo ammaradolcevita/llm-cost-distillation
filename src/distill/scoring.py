@@ -39,6 +39,8 @@ from typing import Any
 from pydantic import BaseModel, TypeAdapter, ValidationError
 
 from distill.answers import AnswerFormatError, _find_json, is_correct, make_expected, parse_answer
+from distill.config import Price
+from distill.costs import usd
 from distill.data.cases import MONTHS, AskCase
 from distill.data.record_cases import RecordCase
 from distill.runner import RunRecord
@@ -257,8 +259,11 @@ def _percentile(values: list[float], q: float) -> float:
     return ordered[min(len(ordered) - 1, math.ceil(q * len(ordered)) - 1)]
 
 
-def summarise(scores: list[CaseScore], records: list[RunRecord]) -> dict[str, Any]:
-    """The numbers for one run: accuracy with CI, errors, and task-specific extras."""
+def summarise(
+    scores: list[CaseScore], records: list[RunRecord], price: Price | None = None
+) -> dict[str, Any]:
+    """The numbers for one run: accuracy with CI, errors, cost, and task-specific extras.
+    `price` None = unknown price: the cost fields stay None (never guessed)."""
     n = len(scores)
     seconds = [r.seconds for r in records]
     summary: dict[str, Any] = {
@@ -276,6 +281,16 @@ def summarise(scores: list[CaseScore], records: list[RunRecord]) -> dict[str, An
             "output": sum(r.output_tokens for r in records),
         },  # fmt: skip
     }
+    correct = summary["accuracy"]["k"]
+    tokens = summary["tokens"]
+    total = usd(tokens["input"], tokens["output"], price) if price else None
+    summary["cost_usd"] = {
+        "total": total,  # all tokens: what the run costs without the cache
+        "billed": usd(sum(r.billed_input_tokens for r in records),
+                      sum(r.billed_output_tokens for r in records), price) if price else None,
+        "per_1000_cases": total / n * 1000 if total is not None and n else None,
+        "per_correct": total / correct if total is not None and correct else None,
+    }  # fmt: skip
     by_group: dict[str, list[bool]] = defaultdict(list)
     for s in scores:
         by_group[s.group].append(s.correct)
