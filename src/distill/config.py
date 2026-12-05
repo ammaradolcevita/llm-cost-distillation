@@ -14,6 +14,17 @@ from pydantic import BaseModel, ConfigDict, Field
 CONFIG_DIR = Path(__file__).resolve().parents[2] / "configs"
 
 
+class CasesConfig(BaseModel):
+    """How many exam questions to make (configs/data.yaml, `cases:`)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    test_todays: int = Field(gt=0)
+    test_per_type: int = Field(gt=0)
+    train_todays: int = Field(gt=0)
+    train_per_type: int = Field(gt=0)
+
+
 class DataConfig(BaseModel):
     """How the synthetic data is generated (configs/data.yaml)."""
 
@@ -25,6 +36,7 @@ class DataConfig(BaseModel):
     start_date: date
     months: int = Field(gt=0)
     currency: str
+    cases: CasesConfig
 
 
 class Price(BaseModel):

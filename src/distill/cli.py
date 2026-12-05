@@ -4,6 +4,7 @@
     uv run distill show-config
     uv run distill make-ledgers        # fake people -> data/ledgers/<person>.duckdb
     uv run distill check-calibration   # compare their spending mix with Eurostat
+    uv run distill make-cases          # exam questions -> data/cases/{train,test}.jsonl
 
 Later steps add subcommands here (cases, run, score, report).
 """
@@ -15,6 +16,7 @@ from pathlib import Path
 from distill.config import CONFIG_DIR, load_data_config, load_prices
 
 LEDGER_DIR = CONFIG_DIR.parent / "data" / "ledgers"
+CASES_DIR = CONFIG_DIR.parent / "data" / "cases"
 
 
 def show_config() -> None:
@@ -67,6 +69,24 @@ def check_calibration() -> int:
     return 1 if found else 0
 
 
+def make_cases(snapshot_dir: Path = LEDGER_DIR, out_dir: Path = CASES_DIR) -> int:
+    from collections import Counter
+
+    from distill.data.cases import FrozenTestSetError, build_all, save_cases
+
+    train, test = build_all(load_data_config(), snapshot_dir)
+    try:
+        save_cases(train, test, out_dir)
+    except FrozenTestSetError as e:
+        print(f"Refused: {e}")
+        return 1
+    for name, cases in (("train", train), ("test", test)):
+        held = sum(c.held_out for c in cases)
+        print(f"{name}: {len(cases)} cases ({held} held-out) -> {out_dir / (name + '.jsonl')}")
+    print("per type (test):", dict(sorted(Counter(c.qtype for c in test).items())))
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="distill",
@@ -79,6 +99,7 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("show-config", help="print the loaded settings from configs/")
     sub.add_parser("make-ledgers", help="generate the fake people's ledgers (data/ledgers/)")
     sub.add_parser("check-calibration", help="compare spending mix with Eurostat shares")
+    sub.add_parser("make-cases", help="build the exam questions (data/cases/)")
 
     args = parser.parse_args(argv)
     if args.command == "show-config":
@@ -87,6 +108,8 @@ def main(argv: list[str] | None = None) -> int:
         make_ledgers()
     elif args.command == "check-calibration":
         return check_calibration()
+    elif args.command == "make-cases":
+        return make_cases()
     else:
         parser.print_help()
     return 0

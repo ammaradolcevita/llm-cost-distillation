@@ -59,6 +59,7 @@ uv run distill --version     # the command-line tool
 uv run distill show-config   # print the settings from configs/
 uv run distill make-ledgers  # build the 6 fake ledgers (data/ledgers/*.duckdb, seeded, ~2 s)
 uv run distill check-calibration  # compare their spending mix with Eurostat
+uv run distill make-cases    # exam questions -> data/cases/ (test.jsonl is frozen and committed)
 uv run ruff check .          # lint
 uv run pytest                # tests
 ```

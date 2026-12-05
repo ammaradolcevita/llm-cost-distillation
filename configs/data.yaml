@@ -6,3 +6,10 @@ test_people: 2    # the frozen test set comes only from these people
 start_date: 2025-11-01   # first day of the ledgers
 months: 13               # so the ledgers end on 2026-11-30
 currency: EUR
+
+# ASK exam questions (step 5). Each "today" gets its own snapshot of the ledger.
+cases:
+  test_todays: 5      # per test person
+  test_per_type: 2    # -> about 300 test questions (all 16 types)
+  train_todays: 8     # per train person
+  train_per_type: 3   # -> about 1,300 training questions (no held-out types)

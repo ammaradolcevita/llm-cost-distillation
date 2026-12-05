@@ -81,11 +81,13 @@ def test_python_and_sql_agree(built):
         assert is_correct(expected, from_sql), f"{case.id}: {case.answer} vs SQL {r.rows}"
 
 
-def test_every_type_for_every_person(built):
+def test_every_type_appears(built):
+    """Trip questions need a trip that already happened before "today"; all others always."""
     cases, _ = built
+    assert {c.qtype for c in cases} == set(QUESTION_TYPES)
+    always = set(QUESTION_TYPES) - {"trip_total", "day_trip_total"}
     for person in PEOPLE:
-        types = {c.qtype for c in cases if c.person == person.key}
-        assert types == set(QUESTION_TYPES), person.key
+        assert always <= {c.qtype for c in cases if c.person == person.key}, person.key
 
 
 def test_ids_unique_and_split_from_person(built):

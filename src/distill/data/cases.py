@@ -32,9 +32,10 @@ from typing import Any
 from pydantic import BaseModel, ConfigDict
 
 from distill.answers import make_expected
+from distill.config import DataConfig
 from distill.data.catalog import ITEM_GROUPS, PRODUCTS
-from distill.data.ledger import Ledger, Tx, money, write_duckdb
-from distill.data.people import EXPENSE_TREE, NAME_SETS
+from distill.data.ledger import Ledger, Tx, generate, money, write_duckdb
+from distill.data.people import EXPENSE_TREE, NAME_SETS, PEOPLE
 
 MONTHS = list(calendar.month_name)[1:]
 FIRST_TODAY = date(2026, 6, 1)  # "today" is picked after this: at least 7 months of history
@@ -481,3 +482,52 @@ def make_ask_cases(
                     question=question, answer=answer, sql=sql, held_out=qtype in HELD_OUT,
                 ))  # fmt: skip
     return cases
+
+
+# ---------- the files: data/cases/{train,test}.jsonl ----------
+
+
+class FrozenTestSetError(RuntimeError):
+    """The committed test set would change. It is frozen: never edited after creation."""
+
+
+def build_all(cfg: DataConfig, snapshot_dir: Path) -> tuple[list[AskCase], list[AskCase]]:
+    """All train and test cases (and their snapshots). Train people never get held-out types."""
+    train: list[AskCase] = []
+    test: list[AskCase] = []
+    for person in PEOPLE:
+        ledger = generate(person, cfg.seed, cfg.start_date, cfg.months)
+        is_test = person.split == "test"
+        k = cfg.cases.test_todays if is_test else cfg.cases.train_todays
+        per_type = cfg.cases.test_per_type if is_test else cfg.cases.train_per_type
+        todays = pick_todays(ledger, cfg.seed, k)
+        write_snapshots(ledger, todays, snapshot_dir)
+        types = (
+            list(QUESTION_TYPES) if is_test else [t for t in QUESTION_TYPES if t not in HELD_OUT]
+        )
+        (test if is_test else train).extend(
+            make_ask_cases(ledger, todays, per_type, cfg.seed, types)
+        )
+    return train, test
+
+
+def to_jsonl(cases: list[AskCase]) -> str:
+    return "".join(c.model_dump_json() + "\n" for c in cases)
+
+
+def load_cases(path: Path) -> list[AskCase]:
+    with path.open(encoding="utf-8") as f:
+        return [AskCase.model_validate_json(line) for line in f if line.strip()]
+
+
+def save_cases(train: list[AskCase], test: list[AskCase], out_dir: Path) -> None:
+    """Write both files. The test file is frozen: if it exists, it must stay identical."""
+    out_dir.mkdir(parents=True, exist_ok=True)
+    test_path, new_test = out_dir / "test.jsonl", to_jsonl(test)
+    if test_path.exists() and test_path.read_text(encoding="utf-8") != new_test:
+        raise FrozenTestSetError(
+            f"{test_path.name} is frozen and the new one would differ. The generator or the "
+            "data changed. Find out why; only delete the file on purpose (visible in git)."
+        )
+    test_path.write_text(new_test, encoding="utf-8")
+    (out_dir / "train.jsonl").write_text(to_jsonl(train), encoding="utf-8")
