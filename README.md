@@ -63,6 +63,7 @@ uv run distill make-cases    # exam cases -> data/cases/ (ASK + RECORD test sets
 uv run distill run --model fake-perfect --task ask   # put the test set to a model -> results/
 uv run distill score results/fake-perfect_ask.jsonl  # grade it by code (accuracy, 95% CI, errors, cost)
 uv run distill report        # every scored run in one table -> results/report.md
+uv run distill make-human-brief  # the brief for human question writers -> docs/human-questions.md
 uv run ruff check .          # lint
 uv run pytest                # tests
 ```

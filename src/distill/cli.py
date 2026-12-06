@@ -101,6 +101,21 @@ def make_cases(snapshot_dir: Path = LEDGER_DIR, out_dir: Path = CASES_DIR) -> in
 
 
 RESULTS_DIR = CONFIG_DIR.parent / "results"
+BRIEF_PATH = CONFIG_DIR.parent / "docs" / "human-questions.md"
+
+
+def make_human_brief(out: Path = BRIEF_PATH) -> int:
+    """The brief for human question writers: Marta and Tom, from their own ledgers."""
+    from distill.data.human import HUMAN_TODAY, make_brief
+    from distill.data.ledger import generate
+    from distill.data.people import PEOPLE
+
+    cfg = load_data_config()
+    test_people = [p for p in PEOPLE if p.split == "test"]
+    ledgers = [generate(p, cfg.seed, cfg.start_date, cfg.months) for p in test_people]
+    out.write_text(make_brief(ledgers), encoding="utf-8")
+    print(f"Brief for {', '.join(p.name for p in test_people)} as of {HUMAN_TODAY} -> {out}")
+    return 0
 
 
 CACHE_DIR = CONFIG_DIR.parent / "cache"
@@ -251,6 +266,7 @@ def main(argv: list[str] | None = None) -> int:
     score_p = sub.add_parser("score", help="grade a results file (code only, no model)")
     score_p.add_argument("results", type=Path, help="e.g. results/fake-perfect_ask.jsonl")
     sub.add_parser("report", help="one table of all scored runs (results/report.md)")
+    sub.add_parser("make-human-brief", help="the brief for human question writers (docs/)")
 
     args = parser.parse_args(argv)
     if args.command == "show-config":
@@ -267,6 +283,8 @@ def main(argv: list[str] | None = None) -> int:
         return score(args.results)
     elif args.command == "report":
         return report()
+    elif args.command == "make-human-brief":
+        return make_human_brief()
     else:
         parser.print_help()
     return 0
