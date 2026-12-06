@@ -206,9 +206,11 @@ def score_record(case: RecordCase, record: RunRecord) -> CaseScore:
     should_ask = case.answer["action"] == "ask"
     base: dict[str, Any] = {"case_id": case.id, "task": "record", "group": case.kind,
                             "should_ask": should_ask}  # fmt: skip
+    unscored = set(filter(None, case.params.get("unscored", "").split(",")))
     if not should_ask:  # until proven right, every field that matters counts as wrong
         tx = case.answer["transaction"]
-        base["fields"] = dict.fromkeys(compare_fields(tx, tx, case.today, ""), False)
+        keys = [f for f in compare_fields(tx, tx, case.today, "") if f not in unscored]
+        base["fields"] = dict.fromkeys(keys, False)
     if record.status != "answered":
         return CaseScore(correct=False, error=record.status, **base)
     try:
@@ -229,6 +231,7 @@ def score_record(case: RecordCase, record: RunRecord) -> CaseScore:
     fields = compare_fields(
         case.answer["transaction"], got, case.today, case.default_account
     )  # fmt: skip
+    fields = {f: ok for f, ok in fields.items() if f not in unscored}  # left open by the message
     wrong = [f for f, ok in fields.items() if not ok]
     return CaseScore(
         correct=not wrong, error="wrong_fields" if wrong else None,
@@ -270,6 +273,9 @@ def summarise(
         "model": records[0].model if records else "",
         "task": scores[0].task if scores else "",
         "prompt_version": records[0].prompt_version if records else "",
+        "test_set": "persona"
+        if scores and all(s.case_id.startswith("per-") for s in scores)
+        else "main",
         "accuracy": _rate(sum(s.correct for s in scores), n),
         "errors": dict(Counter(s.error for s in scores if s.error).most_common()),
         "latency_s": {

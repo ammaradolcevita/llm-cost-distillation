@@ -45,7 +45,9 @@ def make_report(summaries: list[dict[str, Any]]) -> str:
                   "|" + "---|" * len(head)]  # fmt: skip
         for s in sorted(rows, key=lambda s: -s["accuracy"]["rate"]):
             cost = s.get("cost_usd", {})
-            cells = [s["model"], str(s["accuracy"]["n"]), _pct(s["accuracy"])]
+            test_set = s.get("test_set", "main")
+            label = s["model"] if test_set == "main" else f"{s['model']} · {test_set} set"
+            cells = [label, str(s["accuracy"]["n"]), _pct(s["accuracy"])]
             if task == "ask":
                 faith = s["faithfulness"]["mean"]
                 cells += [_pct(s["known_types"]), _pct(s["held_out_types"]),

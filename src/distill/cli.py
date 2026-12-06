@@ -97,6 +97,41 @@ def make_cases(snapshot_dir: Path = LEDGER_DIR, out_dir: Path = CASES_DIR) -> in
         asks = sum(c.answer["action"] == "ask" for c in cases)
         path = out_dir / f"record_{name}.jsonl"
         print(f"  {name}: {len(cases)} messages ({asks} should ask) -> {path}")
+    return make_persona_cases(cfg, snapshot_dir, out_dir)
+
+
+HUMAN_DIR = CONFIG_DIR.parent / "data" / "human"
+
+
+def make_persona_cases(cfg, snapshot_dir: Path, out_dir: Path) -> int:
+    """Persona questions (data/human/) -> frozen persona test files, answers by code."""
+    from collections import Counter
+
+    from distill.data.cases import FrozenTestSetError, save_frozen, to_jsonl
+    from distill.data.ledger import generate
+    from distill.data.people import PEOPLE
+    from distill.data.persona import (
+        build_persona,
+        load_persona,
+        not_scored_jsonl,
+        persona_snapshots,
+    )
+
+    ledgers = {p.key: generate(p, cfg.seed, cfg.start_date, cfg.months)
+               for p in PEOPLE if p.split == "test"}  # fmt: skip
+    persona_snapshots(ledgers, snapshot_dir)
+    ask, record, skipped = build_persona(*load_persona(HUMAN_DIR), ledgers)
+    try:
+        save_frozen(out_dir / "persona_test.jsonl", to_jsonl(ask))
+        save_frozen(out_dir / "persona_record_test.jsonl", to_jsonl(record))
+        save_frozen(out_dir / "persona_not_scored.jsonl", not_scored_jsonl(skipped))
+    except FrozenTestSetError as e:
+        print(f"Refused: {e}")
+        return 1
+    reasons = Counter(r for s in skipped for r in s.reasons)
+    print("PERSONA (written by Claude in 3 roles; labelled by hand; answers by code)")
+    print(f"  ask: {len(ask)} scored, {len(skipped)} not scored by code {dict(reasons)}")
+    print(f"  record: {len(record)} messages")
     return 0
 
 
@@ -126,6 +161,7 @@ def run(
     task: str,
     limit: int | None,
     max_usd: float | None = None,
+    test_set: str = "main",
     out_dir: Path = RESULTS_DIR,
 ) -> int:
     """Put the frozen test cases to one model: estimate first, then run under the cap.
@@ -140,10 +176,11 @@ def run(
     from distill.prompt import build_system_prompt
     from distill.runner import run_cases
 
+    prefix = "" if test_set == "main" else "persona_"
     if task == "ask":
-        cases = load_cases(CASES_DIR / "test.jsonl")
+        cases = load_cases(CASES_DIR / f"{prefix}test.jsonl")
     else:
-        cases = load_record_cases(CASES_DIR / "record_test.jsonl")
+        cases = load_record_cases(CASES_DIR / f"{prefix}record_test.jsonl")
     cases = cases[:limit] if limit else cases
     missing = {c.person for c in cases if not any(LEDGER_DIR.glob(f"{c.person}_*.duckdb"))}
     if missing:
@@ -165,7 +202,8 @@ def run(
     model = FAKES[model_name](cases, LEDGER_DIR)
     cached = None if model_name.startswith("fake") else CachedModel(model, CACHE_DIR)
     budget = Budget(max_usd, price) if max_usd is not None else None
-    out = out_dir / f"{model_name}_{task}.jsonl"
+    suffix = "" if test_set == "main" else f"_{test_set}"
+    out = out_dir / f"{model_name}_{task}{suffix}.jsonl"
     records = run_cases(cached or model, cases, LEDGER_DIR, out, budget)
     calls = sum(len(r.tool_calls) for r in records)
     print(f"{model.name} on {len(records)} {task.upper()} cases -> {out}")
@@ -193,8 +231,10 @@ def score(results_path: Path) -> int:
     if not records:
         print(f"{results_path} is empty.")
         return 1
-    cases = {c.id: c for c in load_cases(CASES_DIR / "test.jsonl")}
-    cases |= {c.id: c for c in load_record_cases(CASES_DIR / "record_test.jsonl")}
+    cases = {}
+    for prefix in ("", "persona_"):
+        cases |= {c.id: c for c in load_cases(CASES_DIR / f"{prefix}test.jsonl")}
+        cases |= {c.id: c for c in load_record_cases(CASES_DIR / f"{prefix}record_test.jsonl")}
     scores = score_run(records, cases)
     try:
         price = price_of(records[0].model)
@@ -263,6 +303,13 @@ def main(argv: list[str] | None = None) -> int:
     run_p.add_argument("--task", required=True, choices=["ask", "record"])
     run_p.add_argument("--limit", type=int, help="only the first N cases")
     run_p.add_argument("--max-usd", type=float, help="hard spending cap; required for paid models")
+    run_p.add_argument(
+        "--set",
+        dest="test_set",
+        default="main",
+        choices=["main", "persona"],
+        help="main: the generated test set; persona: the hand-labelled one",
+    )
     score_p = sub.add_parser("score", help="grade a results file (code only, no model)")
     score_p.add_argument("results", type=Path, help="e.g. results/fake-perfect_ask.jsonl")
     sub.add_parser("report", help="one table of all scored runs (results/report.md)")
@@ -278,7 +325,7 @@ def main(argv: list[str] | None = None) -> int:
     elif args.command == "make-cases":
         return make_cases()
     elif args.command == "run":
-        return run(args.model, args.task, args.limit, args.max_usd)
+        return run(args.model, args.task, args.limit, args.max_usd, args.test_set)
     elif args.command == "score":
         return score(args.results)
     elif args.command == "report":

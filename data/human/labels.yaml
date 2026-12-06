@@ -1,0 +1,123 @@
+# Hand labels for data/human/questions.csv. Written by hand, checked by Ammar.
+# "Today" for every question is Monday 2026-11-30 (the last day of the data).
+#
+# ASK: a list of parts, in the order the question asks them. Each part is either
+#   a spec (code computes the right answer from it, twice: Python and SQL), or
+#   not_scored: <reason>    advice · prediction · vague_period · ambiguous ·
+#                           needs_conversation · table · not_in_data · outside_data
+#   ("not scored" = code can't mark it right or wrong; an agent may still answer well)
+# The FIRST spec part is the one scored (our answer format holds one typed answer);
+# further parts are kept for reporting. No spec part = a not-scored question.
+#
+# A spec:  of: spending | income | items      what: sum | count | max | last_day |
+#          any (yes/no) | top_merchant | changed (yes/no: did the price ever change) |
+#          avg_month | avg_week | went_up (yes/no vs before_from/before_to) |
+#          left_after (income minus spending spend_from..spend_to) | top_month |
+#          per_month (a table: one row per month, 0 included)
+#          days (count of different days) · from/to (inclusive), merchant [list],
+#          category, top_category, trip, account, item_type [list],
+#          not_merchant [list], not_note [list], not_category
+#
+# RECORD: the right transaction (same rules as docs/conventions.md), plus
+#   unscored: [fields] for things a message leaves genuinely open (e.g. "with card").
+
+ask:
+  h001: [{of: spending, merchant: [Bolt], from: 2026-11-01, to: 2026-11-30, what: sum}]
+  h002: [{not_scored: needs_conversation}]          # "and last month?" needs the previous turn
+  h003: [{of: spending, merchant: [Uber, Bolt], from: 2026-06-01, to: 2026-11-30, what: sum}]
+  h004: [{not_scored: vague_period}]                # "lately"
+  h005: [{of: spending, merchant: [Basic-Fit], from: 2026-11-01, to: 2026-11-30, what: any}]
+  h006: [{of: spending, trip: barcelona-2026-03, what: sum}]
+  h007: [{of: spending, trip: london-2026-04, what: sum}]
+  h008:
+    - {of: income, category: Side jobs, from: 2026-01-01, to: 2026-11-30, what: sum}
+    - {of: income, category: Side jobs, from: 2026-01-01, to: 2026-11-30, what: top_merchant}
+  h009: [{not_scored: ambiguous}]                   # which month? what counts as "bills"?
+  h010: [{not_scored: vague_period}]                # "recently"
+  h011: [{of: spending, category: Going out, from: 2026-10-01, to: 2026-10-31, what: sum}]
+  h012: [{not_scored: vague_period}]                # average over which months?
+  h013: [{of: spending, merchant: [Netflix], what: changed}]
+  h014: [{of: spending, merchant: [Zara], from: 2026-11-01, to: 2026-11-30, what: any}]
+  h015: [{not_scored: vague_period}]                # "now"
+  h020:
+    - {of: spending, category: Cafes, from: 2026-09-01, to: 2026-11-29, what: sum}
+    - {not_scored: outside_data}                    # Sep-Nov 2025: data starts 1 Nov 2025
+  h021:                                              # fixed bills: rule in docs/conventions.md
+    - {of: spending, from: 2025-11-01, to: 2026-10-31, what: avg_month,
+       not_merchant: [Senhorio Graca Lda, Energia Atlantica, Adobe Creative Cloud, NOS Movel, Yoga Shala Graca, Navegante]}
+    - {of: spending, from: 2025-11-01, to: 2026-10-31, what: top_month,
+       not_merchant: [Senhorio Graca Lda, Energia Atlantica, Adobe Creative Cloud, NOS Movel, Yoga Shala Graca, Navegante]}
+  h022:
+    - {of: spending, trip: barcelona-2026-03, what: sum}
+    - {of: spending, trip: barcelona-2026-03, account: Visa card, what: sum}
+  h023:
+    - {of: income, merchant: [Brightside Agency], from: 2026-01-01, to: 2026-11-30, what: sum}
+    - {of: income, merchant: [Brightside Agency], what: last_day}
+  h024:
+    - {not_scored: vague_period}                    # average per visit, over which visits?
+    - {of: spending, merchant: [Mercado de Campo de Ourique], from: 2026-10-01, to: 2026-10-31, what: days}
+  h025: [{of: items, item_type: [chocolate, chocolate bar], from: 2026-06-01, to: 2026-11-30, what: sum}]
+  h026:
+    - {of: spending, category: Health & care, from: 2026-01-01, to: 2026-11-30, what: sum}
+    - {of: spending, category: Health & care, from: 2026-01-01, to: 2026-11-30, not_note: [new glasses, dentist], what: sum}
+  h027: [{of: spending, category: Air travel, from: 2026-05-01, to: 2026-11-30, what: sum}]
+  h028:                                              # past 3 months = Aug-Oct; before = May-Jul
+    - {of: spending, merchant: [Uber, Bolt], from: 2026-08-01, to: 2026-10-31, what: avg_week}
+    - {of: spending, merchant: [Uber, Bolt], from: 2026-08-01, to: 2026-10-31, what: went_up,
+       before_from: 2026-05-01, before_to: 2026-07-31}
+  h029:                                              # salary on 23 Oct, next on 24 Nov
+    - {of: income, merchant: [Grachtenhuis Marketing BV], from: 2026-10-01, to: 2026-10-31,
+       what: left_after, spend_from: 2026-10-23, spend_to: 2026-11-23}
+  h030:
+    - {of: spending, category: Going out, from: 2026-01-01, to: 2026-11-30, not_merchant: [Kingsday Festival], what: sum}
+    - {of: spending, merchant: [Melkweg, Paradiso, Pathe Tuschinski], from: 2026-01-01, to: 2026-11-30, what: top_merchant}
+  h031:
+    - {of: spending, trip: london-2026-04, what: sum}
+    - {of: spending, trip: haarlem-2026-09-12, what: sum}
+  h032: [{of: spending, category: Car costs, from: 2026-01-01, to: 2026-11-30, what: sum}]  # none at all: 0
+  h033:
+    - {of: spending, merchant: [Spotify, Netflix], from: 2025-11-01, to: 2026-10-31, what: sum}
+    - {not_scored: prediction}
+  h034:
+    - {not_scored: prediction}
+    - {of: spending, merchant: [Albert Heijn], from: 2026-10-01, to: 2026-10-31, what: sum}
+    - {of: spending, merchant: [Dirk], from: 2026-10-01, to: 2026-10-31, what: sum}
+  h039: [{of: spending, merchant: [Cafe Gracinha, Fabrica Coffee Roasters], from: 2026-11-01, to: 2026-11-30, what: sum}]
+  h040:
+    - {of: spending, merchant: [Albert Heijn], from: 2026-10-01, to: 2026-10-31, what: sum}
+    - {not_scored: advice}                          # "is too much?"
+  h041: [{of: spending, trip: barcelona-2026-03, what: sum}]
+  h042: [{of: spending, merchant: [Netflix], from: 2026-11-01, to: 2026-11-30, what: any}]
+  h043:
+    - {not_scored: advice}                           # "is it normal?"
+    - {of: spending, merchant: [Bolt], what: per_month}   # every month of the data
+  h044: [{of: spending, merchant: [Uber], from: 2026-11-01, to: 2026-11-30, what: sum}]
+  h045: [{of: spending, merchant: [Mercado de Campo de Ourique], from: 2026-01-01, to: 2026-11-30, what: sum}]
+  h046: [{of: spending, from: 2026-01-01, to: 2026-11-30, not_category: Housing rent, what: max}]
+  h047:
+    - {of: income, merchant: [Lisboa Design Week], from: 2026-01-01, to: 2026-11-30, what: any}
+    - {of: income, merchant: [Lisboa Design Week], from: 2026-01-01, to: 2026-11-30, what: sum}
+  h048: [{of: spending, trip: london-2026-04, category: Accommodation, what: sum}]
+  h049: [{not_scored: vague_period}]                # no period at all
+  h050: [{of: spending, merchant: [IKEA Amsterdam], from: 2026-10-01, to: 2026-10-31, what: any}]
+  h051: [{not_scored: advice}]
+  h052:
+    - {of: spending, merchant: [Zalando, Weekday], from: 2026-01-01, to: 2026-11-30, what: sum}
+    - {not_scored: prediction}
+  h053:
+    - {of: spending, category: Health & care, from: 2026-01-01, to: 2026-11-30, what: sum}
+    - {not_scored: not_in_data}                     # insurance refunds are not recorded
+
+record:
+  h016: {type: expense, amount_eur: "12.40", account: Everyday account, category: Cafes, merchant: Cafe Gracinha, unscored: [note]}
+  h017: {type: expense, amount_eur: "23.15", account: Everyday account, category: Supermarket, merchant: Albert Heijn, unscored: [merchant, note]}  # "ah"
+  h018: {type: expense, amount_eur: "9.80", account: Everyday account, category: Taxis & rides, merchant: Bolt, unscored: [note]}
+  h019: {type: expense, amount_eur: "89.99", account: Visa card, category: Clothing, merchant: Nike, unscored: [note]}
+  h035: {type: expense, amount_eur: "14.60", account: Everyday account, category: Supermarket, merchant: Pingo Doce, unscored: [note]}
+  h036: {type: expense, amount_eur: "7.85", account: Visa card, category: Taxis & rides, merchant: Bolt, unscored: [note]}
+  h037: {type: expense, amount_eur: "42.97", account: Everyday account, category: Home supplies, merchant: IKEA Amsterdam, unscored: [note]}
+  h038: {type: expense, amount_eur: "11.40", account: Wallet, category: Cafes, merchant: Bagels & Beans, unscored: [note]}
+  h054: {type: expense, amount_eur: "23.40", account: Everyday account, category: Supermarket, merchant: Pingo Doce, unscored: [note]}
+  h055: {type: expense, amount_eur: "8.95", account: Everyday account, category: Health & care, merchant: Kruidvat, unscored: [merchant, account, note]}  # "kruitvat", "with card"
+  h056: {type: expense, amount_eur: "7.80", account: Everyday account, category: Taxis & rides, merchant: Bolt, note: was raining too much}
+  h057: {type: expense, amount_eur: "31.20", account: Everyday account, category: Supermarket, merchant: Dirk, unscored: [note]}

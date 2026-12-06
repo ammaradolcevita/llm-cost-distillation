@@ -47,10 +47,12 @@ class PerfectFake(_Fake):
         if messages[-1].role == "user":  # ASK, first turn: run the reference SQL
             return Turn(sql=case.sql)
         result = json.loads(messages[-1].text)  # ASK, second turn: answer from the rows
-        values = result["rows"][0]
+        table = case.answer["type"] == "table"
+        values = result["rows"] if table else result["rows"][0]
         return Turn(text=json.dumps({
             "type": case.answer["type"], "values": values,
-            "explanation": f"From the ledger: {', '.join(map(str, values))}.",
+            "explanation": "From the ledger." if table
+            else f"From the ledger: {', '.join(map(str, values))}.",
         }))  # fmt: skip
 
 

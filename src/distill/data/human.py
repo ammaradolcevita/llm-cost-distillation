@@ -27,7 +27,7 @@ from distill.data.people import NAME_SETS, Person
 
 HUMAN_TODAY = date(2026, 11, 30)  # a Monday, the last day of the ledgers
 USUAL_PER_CATEGORY = 3
-COLUMNS = ("id", "author", "person", "kind", "text")
+COLUMNS = ("id", "author", "source", "person", "kind", "text")
 
 
 def _day(d: date) -> str:
@@ -158,6 +158,7 @@ class HumanQuestion(BaseModel):
 
     id: str = Field(pattern=r"^h\d{3}$")  # h001, h002...
     author: str = Field(pattern=r"^[A-Z]$")  # anonymous: A, B, C...
+    source: Literal["human", "persona-claude"]  # who really wrote it (never blurred)
     person: Literal["marta", "tom"]
     kind: Literal["ask", "record"]
     text: str = Field(min_length=1)
