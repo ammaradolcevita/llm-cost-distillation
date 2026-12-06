@@ -520,17 +520,21 @@ def load_cases(path: Path) -> list[AskCase]:
         return [AskCase.model_validate_json(line) for line in f if line.strip()]
 
 
+def save_frozen(path: Path, text: str) -> None:
+    """Write a frozen file: if it exists, it must stay identical."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if path.exists() and path.read_text(encoding="utf-8") != text:
+        raise FrozenTestSetError(
+            f"{path.name} is frozen and the new one would differ. The generator or the "
+            "data changed. Find out why; only delete the file on purpose (visible in git)."
+        )
+    path.write_text(text, encoding="utf-8")
+
+
 def save_cases(
     train: Sequence[BaseModel], test: Sequence[BaseModel], out_dir: Path, prefix: str = ""
 ) -> None:
     """Write `<prefix>train.jsonl` and `<prefix>test.jsonl` (ASK: no prefix; RECORD:
     "record_"). The test file is frozen: if it exists, it must stay identical."""
-    out_dir.mkdir(parents=True, exist_ok=True)
-    test_path, new_test = out_dir / f"{prefix}test.jsonl", to_jsonl(test)
-    if test_path.exists() and test_path.read_text(encoding="utf-8") != new_test:
-        raise FrozenTestSetError(
-            f"{test_path.name} is frozen and the new one would differ. The generator or the "
-            "data changed. Find out why; only delete the file on purpose (visible in git)."
-        )
-    test_path.write_text(new_test, encoding="utf-8")
+    save_frozen(out_dir / f"{prefix}test.jsonl", to_jsonl(test))
     (out_dir / f"{prefix}train.jsonl").write_text(to_jsonl(train), encoding="utf-8")

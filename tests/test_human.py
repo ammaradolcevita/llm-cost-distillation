@@ -66,19 +66,23 @@ def test_committed_brief_matches_the_generator(brief):
     assert (ROOT / "docs" / "human-questions.md").read_text(encoding="utf-8") == brief
 
 
-def test_questions_file_starts_empty_and_valid():
-    assert load_human_questions(ROOT / "data" / "human" / "questions.csv") == []
+def test_questions_file_is_valid_and_honestly_labelled():
+    qs = load_human_questions(ROOT / "data" / "human" / "questions.csv")
+    assert len(qs) == 57 and {q.source for q in qs} == {"persona-claude"}
 
 
 def _csv(tmp_path: Path, body: str) -> Path:
     path = tmp_path / "q.csv"
-    path.write_text("id,author,person,kind,text\n" + body, encoding="utf-8")
+    path.write_text("id,author,source,person,kind,text\n" + body, encoding="utf-8")
     return path
 
 
 def test_questions_file_reads_well_formed_rows(tmp_path):
-    path = _csv(tmp_path, 'h001,A,marta,ask,how much on cafes last month\n'
-                          'h002,B,tom,record,"albert heijn 23,40 yesterday"\n')  # fmt: skip
+    rows = (
+        "h001,A,human,marta,ask,how much on cafes last month\n"
+        'h002,B,persona-claude,tom,record,"albert heijn 23,40 yesterday"\n'
+    )
+    path = _csv(tmp_path, rows)
     qs = load_human_questions(path)
     assert [q.id for q in qs] == ["h001", "h002"] and qs[1].text == "albert heijn 23,40 yesterday"
 
@@ -86,11 +90,12 @@ def test_questions_file_reads_well_formed_rows(tmp_path):
 @pytest.mark.parametrize(
     ("body", "problem"),
     [
-        ("h001,A,lena,ask,hi\n", "line 2"),  # a training person
-        ("h001,A,tom,chat,hi\n", "line 2"),  # unknown kind
-        ("h001,Ammar,tom,ask,hi\n", "line 2"),  # authors stay anonymous: one letter
-        ("h001,A,tom,ask,\n", "line 2"),  # empty question
-        ("h001,A,tom,ask,hi\nh001,B,tom,ask,yo\n", "used twice"),
+        ("h001,A,human,lena,ask,hi\n", "line 2"),  # a training person
+        ("h001,A,human,tom,chat,hi\n", "line 2"),  # unknown kind
+        ("h001,Ammar,human,tom,ask,hi\n", "line 2"),  # authors stay anonymous: one letter
+        ("h001,A,human,tom,ask,\n", "line 2"),  # empty question
+        ("h001,A,friend,tom,ask,hi\n", "line 2"),  # unknown source
+        ("h001,A,human,tom,ask,hi\nh001,B,human,tom,ask,yo\n", "used twice"),
     ],
 )
 def test_questions_file_problems_are_named(tmp_path, body, problem):
