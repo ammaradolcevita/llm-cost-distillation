@@ -113,8 +113,8 @@ def make_persona_cases(cfg, snapshot_dir: Path, out_dir: Path) -> int:
     from distill.data.persona import (
         build_persona,
         load_persona,
+        not_scored_jsonl,
         persona_snapshots,
-        unanswerable_jsonl,
     )
 
     ledgers = {p.key: generate(p, cfg.seed, cfg.start_date, cfg.months)
@@ -124,13 +124,13 @@ def make_persona_cases(cfg, snapshot_dir: Path, out_dir: Path) -> int:
     try:
         save_frozen(out_dir / "persona_test.jsonl", to_jsonl(ask))
         save_frozen(out_dir / "persona_record_test.jsonl", to_jsonl(record))
-        save_frozen(out_dir / "persona_unanswerable.jsonl", unanswerable_jsonl(skipped))
+        save_frozen(out_dir / "persona_not_scored.jsonl", not_scored_jsonl(skipped))
     except FrozenTestSetError as e:
         print(f"Refused: {e}")
         return 1
     reasons = Counter(r for s in skipped for r in s.reasons)
     print("PERSONA (written by Claude in 3 roles; labelled by hand; answers by code)")
-    print(f"  ask: {len(ask)} scored, {len(skipped)} unanswerable {dict(reasons)}")
+    print(f"  ask: {len(ask)} scored, {len(skipped)} not scored by code {dict(reasons)}")
     print(f"  record: {len(record)} messages")
     return 0
 

@@ -23,17 +23,19 @@ from typing import Any, Literal
 import yaml
 from pydantic import BaseModel, ConfigDict, Field
 
-from distill.data.cases import AskCase, _answer, _sql_date, _sql_text, write_snapshots
+from distill.answers import make_expected
+from distill.data.cases import MONTHS, AskCase, _answer, _sql_date, _sql_text, write_snapshots
 from distill.data.human import HUMAN_TODAY, HumanQuestion, load_human_questions
-from distill.data.ledger import Ledger, Tx
+from distill.data.ledger import Ledger, Tx, money
 from distill.data.people import EXPENSE_TREE, NAME_SETS
 from distill.data.record_cases import RecordCase, _record
 
 REASONS = ("advice", "prediction", "vague_period", "ambiguous", "needs_conversation", "table",
            "not_in_data", "outside_data")  # fmt: skip
 ANSWER_TYPE = {"sum": "money", "max": "money", "count": "count", "days": "count",
-               "last_day": "date",
-               "any": "text", "changed": "text", "top_merchant": "text"}  # fmt: skip
+               "last_day": "date", "any": "text", "changed": "text", "top_merchant": "text",
+               "avg_month": "money", "avg_week": "money", "went_up": "text",
+               "left_after": "money", "top_month": "text", "per_month": "table"}  # fmt: skip
 
 
 class Spec(BaseModel):
@@ -42,7 +44,22 @@ class Spec(BaseModel):
     model_config = ConfigDict(extra="forbid", populate_by_name=True)
 
     of: Literal["spending", "income", "items"]
-    what: Literal["sum", "count", "days", "max", "last_day", "any", "changed", "top_merchant"]
+    what: Literal[
+        "sum",
+        "count",
+        "days",
+        "max",
+        "last_day",
+        "any",
+        "changed",
+        "top_merchant",
+        "avg_month",
+        "avg_week",
+        "went_up",
+        "left_after",
+        "top_month",
+        "per_month",
+    ]
     from_: date | None = Field(None, alias="from")
     to: date | None = None
     merchant: list[str] = []
@@ -54,12 +71,18 @@ class Spec(BaseModel):
     not_merchant: list[str] = []
     not_note: list[str] = []
     not_category: str | None = None
+    before_from: date | None = None  # went_up: the earlier period to compare with
+    before_to: date | None = None
+    spend_from: date | None = None  # left_after: spending between two salaries
+    spend_to: date | None = None
 
 
-class Unsupported(BaseModel):
+class NotScored(BaseModel):
+    """A part code cannot mark right or wrong (an agent may still answer it well)."""
+
     model_config = ConfigDict(extra="forbid")
 
-    unsupported: Literal[REASONS]  # type: ignore[valid-type]
+    not_scored: Literal[REASONS]  # type: ignore[valid-type]
 
 
 class RecordLabel(BaseModel):
@@ -74,10 +97,10 @@ class RecordLabel(BaseModel):
     unscored: list[str] = []
 
 
-def load_labels(path: Path) -> tuple[dict[str, list[Spec | Unsupported]], dict[str, RecordLabel]]:
+def load_labels(path: Path) -> tuple[dict[str, list[Spec | NotScored]], dict[str, RecordLabel]]:
     raw = yaml.safe_load(path.read_text(encoding="utf-8"))
     ask = {
-        qid: [Unsupported(**p) if "unsupported" in p else Spec(**p) for p in parts]
+        qid: [NotScored(**p) if "not_scored" in p else Spec(**p) for p in parts]
         for qid, parts in raw["ask"].items()
     }
     record = {qid: RecordLabel(**label) for qid, label in raw["record"].items()}
@@ -88,6 +111,21 @@ def load_labels(path: Path) -> tuple[dict[str, list[Spec | Unsupported]], dict[s
 
 
 def python_answer(spec: Spec, ledger: Ledger, today: date = HUMAN_TODAY) -> Any:
+    if spec.what == "went_up":
+        now = python_answer(spec.model_copy(update={"what": "sum"}), ledger, today)
+        before = python_answer(
+            spec.model_copy(
+                update={"what": "sum", "from_": spec.before_from, "to": spec.before_to}
+            ),
+            ledger,
+            today,
+        )
+        return "yes" if now > before else "no"
+    if spec.what == "left_after":
+        salary = python_answer(spec.model_copy(update={"what": "sum"}), ledger, today)
+        spent = python_answer(Spec(of="spending", what="sum", **{"from": spec.spend_from},
+                                   to=spec.spend_to), ledger, today)  # fmt: skip
+        return salary - spent
     names = NAME_SETS[ledger.person.names]
     accounts = {role: a.name for role, a in ledger.person.accounts.items()}
     kind = "income" if spec.of == "income" else "expense"
@@ -110,6 +148,31 @@ def python_answer(spec: Spec, ledger: Ledger, today: date = HUMAN_TODAY) -> Any:
     if spec.of == "items":
         prices = [i.price_eur for t in rows for i in t.items if i.item_type in spec.item_type]
         return _python_agg(spec, [], prices)
+    if spec.what in ("avg_month", "avg_week"):
+        total = sum((t.amount for t in rows), Decimal("0.00"))
+        if spec.what == "avg_week":
+            return money(total * 7 / ((last - first).days + 1))
+        months = (last.year - first.year) * 12 + last.month - first.month + 1
+        return money(total / months)
+    if spec.what in ("top_month", "per_month"):
+        by_month: dict[str, Decimal] = defaultdict(Decimal)
+        if spec.what == "per_month":  # every month of the data, nothing spent = 0
+            for t in ledger.txs:
+                if first <= t.day <= last:
+                    by_month[f"{t.day:%Y-%m}"] += 0
+        for t in rows:
+            key = (
+                f"{MONTHS[t.day.month - 1]} {t.day.year}"
+                if spec.what == "top_month"
+                else f"{t.day:%Y-%m}"
+            )
+            by_month[key] += t.amount
+        if spec.what == "per_month":
+            return [[m, by_month[m]] for m in sorted(by_month)]
+        ranked = sorted(by_month.items(), key=lambda kv: -kv[1])
+        if len(ranked) > 1 and ranked[0][1] == ranked[1][1]:
+            raise ValueError("a tie: no single top month")
+        return ranked[0][0]
     return _python_agg(spec, rows, [t.amount for t in rows])
 
 
@@ -142,6 +205,21 @@ def _python_agg(spec: Spec, rows: list[Tx], amounts: list[Decimal]) -> Any:
 
 
 def sql_for(spec: Spec, ledger: Ledger, today: date = HUMAN_TODAY) -> str:
+    if spec.what == "went_up":
+        now = sql_for(spec.model_copy(update={"what": "sum"}), ledger, today)
+        before = sql_for(
+            spec.model_copy(
+                update={"what": "sum", "from_": spec.before_from, "to": spec.before_to}
+            ),
+            ledger,
+            today,
+        )
+        return f"SELECT CASE WHEN ({now}) > ({before}) THEN 'yes' ELSE 'no' END"
+    if spec.what == "left_after":
+        salary = sql_for(spec.model_copy(update={"what": "sum"}), ledger, today)
+        spent = sql_for(Spec(of="spending", what="sum", **{"from": spec.spend_from},
+                             to=spec.spend_to), ledger, today)  # fmt: skip
+        return f"SELECT ({salary}) - ({spent})"
     view = {"spending": "v_spending", "income": "v_income", "items": "v_items"}[spec.of]
     where = []
     first, last = spec.from_ or ledger.start, min(spec.to or today, today)
@@ -176,6 +254,24 @@ def sql_for(spec: Spec, ledger: Ledger, today: date = HUMAN_TODAY) -> str:
     cond = " AND ".join(where)
     base = f"FROM {view} s{join} WHERE {cond}"
     bought = f"{base} AND {amount} > 0"
+    if spec.what in ("avg_month", "avg_week"):
+        if spec.what == "avg_week":
+            divisor = f"{(last - first).days + 1} / 7"
+        else:
+            divisor = str((last.year - first.year) * 12 + last.month - first.month + 1)
+        # Exact decimal division, then half-up rounding to the cent (as in Python).
+        return (f"SELECT round(CAST(coalesce(sum({amount}), 0) AS DECIMAL(18, 6)) "
+                f"/ ({divisor}), 2) {base}")  # fmt: skip
+    if spec.what == "top_month":
+        return (f"SELECT strftime(s.day, '%B %Y') {base} GROUP BY 1 "
+                f"ORDER BY sum({amount}) DESC LIMIT 1")  # fmt: skip
+    if spec.what == "per_month":  # months from all spending, so empty months show as 0
+        span = f"day BETWEEN {_sql_date(first)} AND {_sql_date(last)}"
+        return (f"SELECT m.month, coalesce(x.total, 0) FROM "
+                f"(SELECT DISTINCT strftime(day, '%Y-%m') AS month FROM v_spending "
+                f"WHERE {span}) m LEFT JOIN (SELECT strftime(s.day, '%Y-%m') AS month, "
+                f"sum({amount}) AS total {base} GROUP BY 1) x ON x.month = m.month "
+                f"ORDER BY m.month")  # fmt: skip
     return {
         "sum": f"SELECT coalesce(sum({amount}), 0) {base}",
         "count": f"SELECT count(*) {bought}",
@@ -193,8 +289,9 @@ def sql_for(spec: Spec, ledger: Ledger, today: date = HUMAN_TODAY) -> str:
 # ---------- building the frozen persona test files ----------
 
 
-class Unanswerable(BaseModel):
-    """A question with no supported part: counted and reported, never scored."""
+class NotScoredQuestion(BaseModel):
+    """A question with no part code can score: counted and reported (an agent may still
+    answer it well; code just cannot mark it right or wrong)."""
 
     id: str
     person: str
@@ -204,13 +301,13 @@ class Unanswerable(BaseModel):
 
 def build_persona(
     questions: list[HumanQuestion],
-    labels: tuple[dict[str, list[Spec | Unsupported]], dict[str, RecordLabel]],
+    labels: tuple[dict[str, list[Spec | NotScored]], dict[str, RecordLabel]],
     ledgers: dict[str, Ledger],
-) -> tuple[list[AskCase], list[RecordCase], list[Unanswerable]]:
+) -> tuple[list[AskCase], list[RecordCase], list[NotScoredQuestion]]:
     ask_labels, record_labels = labels
     ask: list[AskCase] = []
     record: list[RecordCase] = []
-    skipped: list[Unanswerable] = []
+    skipped: list[NotScoredQuestion] = []
     for q in questions:
         ledger = ledgers[q.person]
         common = {"source": q.source, "author": q.author}
@@ -226,10 +323,10 @@ def build_persona(
             ))  # fmt: skip
             continue
         parts = ask_labels[q.id]
-        reasons = [p.unsupported for p in parts if isinstance(p, Unsupported)]
+        reasons = [p.not_scored for p in parts if isinstance(p, NotScored)]
         specs = [(n, p) for n, p in enumerate(parts, start=1) if isinstance(p, Spec)]
         if not specs:
-            skipped.append(Unanswerable(id=f"per-{q.id}", person=q.person, question=q.text,
+            skipped.append(NotScoredQuestion(id=f"per-{q.id}", person=q.person, question=q.text,
                                         reasons=reasons))  # fmt: skip
             continue
         n, spec = specs[0]
@@ -239,10 +336,17 @@ def build_persona(
             qtype=f"persona:{spec.what}",
             params=common | {"parts": str(len(parts)), "scored_part": str(n),
                              "unsupported_parts": ",".join(reasons)},
-            question=q.text, answer=_answer(ANSWER_TYPE[spec.what], [value]),
+            question=q.text, answer=_typed(ANSWER_TYPE[spec.what], value),
             sql=sql_for(spec, ledger),
         ))  # fmt: skip
     return ask, record, skipped
+
+
+def _typed(answer_type: str, value: Any) -> dict[str, Any]:
+    if answer_type == "table":  # rows as [label, "amount"], checked by the same normaliser
+        make_expected("table", value)
+        return {"type": "table", "values": [[label, str(amount)] for label, amount in value]}
+    return _answer(answer_type, [value])
 
 
 def persona_snapshots(ledgers: dict[str, Ledger], out_dir: Path) -> None:
@@ -250,7 +354,7 @@ def persona_snapshots(ledgers: dict[str, Ledger], out_dir: Path) -> None:
         write_snapshots(ledger, [HUMAN_TODAY], out_dir)
 
 
-def unanswerable_jsonl(items: list[Unanswerable]) -> str:
+def not_scored_jsonl(items: list[NotScoredQuestion]) -> str:
     return "".join(json.dumps(i.model_dump()) + "\n" for i in items)
 
 

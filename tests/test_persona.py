@@ -6,6 +6,7 @@ import json
 
 import pytest
 
+from distill.answers import is_correct, make_expected
 from distill.config import CONFIG_DIR, load_data_config
 from distill.data.cases import load_cases, to_jsonl
 from distill.data.ledger import generate
@@ -14,10 +15,10 @@ from distill.data.persona import (
     Spec,
     build_persona,
     load_persona,
+    not_scored_jsonl,
     persona_snapshots,
     python_answer,
     sql_for,
-    unanswerable_jsonl,
 )
 from distill.data.record_cases import load_record_cases
 from distill.runner import RunRecord
@@ -58,7 +59,12 @@ def test_python_and_sql_agree_on_every_labelled_part(ledgers, tmp_path):
             result = run_query(tmp_path / f"{ledger.person.key}_2026-11-30.duckdb",
                                sql_for(spec, ledger))  # fmt: skip
             assert result.ok, (qid, result.error)
-            assert str(result.rows[0][0]) == str(python_answer(spec, ledger)), qid
+            expected = python_answer(spec, ledger)
+            if spec.what == "per_month":  # a table: every row must match
+                got = make_expected("table", [list(r) for r in result.rows])
+                assert is_correct(make_expected("table", expected), got), qid
+            else:
+                assert str(result.rows[0][0]) == str(expected), qid
             checked += 1
     assert checked >= 40
 
@@ -93,7 +99,7 @@ def test_counts_and_honest_source(built):
     ask, record, skipped = built
     assert len(ask) + len(skipped) == 45 and len(record) == 12
     assert all(c.params["source"] == "persona-claude" for c in ask + record)
-    assert all(s.reasons for s in skipped)  # every unanswerable question says why
+    assert all(s.reasons for s in skipped)  # every not-scored question says why
 
 
 def test_market_days_are_not_purchases(ledgers):
@@ -109,8 +115,8 @@ def test_committed_persona_files_match_the_builder(built):
     ask, record, skipped = built
     assert (CASES / "persona_test.jsonl").read_text(encoding="utf-8") == to_jsonl(ask)
     assert (CASES / "persona_record_test.jsonl").read_text(encoding="utf-8") == to_jsonl(record)
-    unanswerable = (CASES / "persona_unanswerable.jsonl").read_text(encoding="utf-8")
-    assert unanswerable == unanswerable_jsonl(skipped)
+    not_scored = (CASES / "persona_not_scored.jsonl").read_text(encoding="utf-8")
+    assert not_scored == not_scored_jsonl(skipped)
     assert len(load_cases(CASES / "persona_test.jsonl")) == len(ask)
     assert len(load_record_cases(CASES / "persona_record_test.jsonl")) == 12
 
@@ -130,3 +136,31 @@ def test_grader_skips_fields_the_message_leaves_open(built):
     s = score_record(case, record.model_copy(update={"final_text": json.dumps(
         {"action": "record", "transaction": wrong})}))  # fmt: skip
     assert not s.correct and s.detail == "category"
+
+
+def test_fixed_bill_rule_finds_exactly_the_bills(ledgers):
+    """Conventions: a fixed bill = a payee paid exactly once in every month of the data.
+    The rule must pick out the real bills (and the h021 label must use them)."""
+    from collections import defaultdict
+
+    for ledger in ledgers.values():
+        months = {(t.day.year, t.day.month) for t in ledger.txs}
+        per: dict[str, dict] = defaultdict(lambda: defaultdict(int))
+        for t in ledger.txs:
+            if t.kind == "expense" and t.amount > 0:
+                per[t.merchant][(t.day.year, t.day.month)] += 1
+        fixed = {m for m, c in per.items() if all(c.get(k, 0) == 1 for k in months)}
+        assert fixed == {b.merchant for b in ledger.person.bills}
+    h021 = LABELS[0]["h021"][0]
+    assert set(h021.not_merchant) == {b.merchant for b in ledgers["marta"].person.bills}
+
+
+def test_new_answer_kinds(ledgers):
+    marta, tom = ledgers["marta"], ledgers["tom"]
+    table = python_answer(Spec(of="spending", merchant=["Bolt"], what="per_month"), marta)
+    assert len(table) == 13 and table[0][0] == "2025-11"  # every month of the data
+    left = python_answer(LABELS[0]["h029"][0], tom)
+    salary = next(t.amount for t in tom.txs if t.kind == "income" and t.day.month == 10
+                  and t.day.year == 2026)  # fmt: skip
+    assert left < salary  # salary minus what was spent until the next one
+    assert python_answer(LABELS[0]["h028"][1], tom) in ("yes", "no")
