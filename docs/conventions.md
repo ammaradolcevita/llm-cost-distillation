@@ -20,7 +20,7 @@ their first and last day.
 | this year | January 1 up to today |
 | last year | the whole previous calendar year |
 | the last 7 days / the last 30 days | today and the 6 (or 29) days before it |
-| the last 3 months / the last 6 months | the 3 (or 6) whole calendar months before this month |
+| the last 3 / 6 / 12 months | the 3 (6, 12) whole calendar months before this month |
 | this summer | June 1 to August 31 of this year, up to today; if today is before June 1, last year's summer |
 | since a date | that date up to today |
 
@@ -87,6 +87,17 @@ but they are part of the purchase total. Flowers belong to no group.
   period; "apart from rent" leaves the rent category out.
 - A comparison ("more in March or April?") answers with the name of the bigger one
   as text, and gives both totals in the explanation.
+- "Has it gone up compared with ...?" compares the two totals and answers `yes` or
+  `no` as text.
+- "Average per week" = the total divided by (the number of days in the period ÷ 7),
+  rounded to the cent.
+- "Which month was the most expensive" answers with the month and year as text, for
+  example `June 2026`.
+- **Fixed monthly bills** = payees with exactly one payment in every calendar month of
+  the data so far (rent, energy, phone, subscriptions, gym, a monthly pass).
+- "How much of a salary was left when the next one came" = that salary minus all
+  spending from the day it arrived up to the day before the next salary arrived (it
+  can be negative).
 
 ## The answer format
 
@@ -102,6 +113,11 @@ Reply with one JSON object:
 | `count` | whole numbers | `[11]` |
 | `date` | dates as `YYYY-MM-DD` | `["2026-03-15"]` |
 | `text` | names or short words | `["Albert Heijn"]` |
+| `table` | rows of `[label, number]` | `[["2026-10", 12.40], ["2026-11", 0]]` |
+
+A **per-month table** has one row per calendar month, labelled `YYYY-MM`, including
+months with nothing spent (`0`). Without a period, it covers every month of the data
+up to this month. Every row must be right.
 
 Usually `values` has one entry. When the question asks for several things (for
 example "my top 3 categories"), give them all; order does not matter. Every number in

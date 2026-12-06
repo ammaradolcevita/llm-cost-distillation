@@ -20,7 +20,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
-AnswerType = Literal["money", "count", "date", "text"]
+AnswerType = Literal["money", "count", "date", "text", "table"]
 CENT = Decimal("0.01")
 
 
@@ -79,7 +79,15 @@ def to_text(value: Any) -> str:
     return " ".join(str(value).split()).rstrip(".").casefold()
 
 
-_NORMALISERS = {"money": to_money, "count": to_count, "date": to_date, "text": to_text}
+def to_row(value: Any) -> tuple[str, Decimal]:
+    """A table row: [label, number] -> ("2026-10", Decimal("12.40"))."""
+    if not isinstance(value, (list, tuple)) or len(value) != 2:
+        raise AnswerFormatError(f"a table row must be [label, number]: {value!r}")
+    return to_text(value[0]), to_money(value[1])
+
+
+_NORMALISERS = {"money": to_money, "count": to_count, "date": to_date, "text": to_text,
+                "table": to_row}  # fmt: skip
 
 
 def normalise(answer_type: AnswerType, values: list[Any]) -> list[Any]:
