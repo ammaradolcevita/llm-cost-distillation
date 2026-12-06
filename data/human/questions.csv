@@ -1,1 +1,58 @@
-id,author,person,kind,text
+id,author,source,person,kind,text
+h001,A,persona-claude,marta,ask,how much did i spend on bolt this month
+h002,A,persona-claude,marta,ask,and last month? feels like more
+h003,A,persona-claude,tom,ask,whats my total on uber + bolt since summer
+h004,A,persona-claude,marta,ask,how much went to pingo doce vs lidl lately
+h005,A,persona-claude,tom,ask,did i pay basic fit this month or not yet
+h006,A,persona-claude,marta,ask,barcelona trip all in how much was it?? hotel food everything
+h007,A,persona-claude,tom,ask,"how much was london in total, incl the flights"
+h008,A,persona-claude,marta,ask,"how much did clients pay me this year, which one paid most"
+h009,A,persona-claude,tom,ask,how much do i have left from salary after rent and bills
+h010,A,persona-claude,marta,ask,how much chocolate i bought in the supermarket recently lol
+h011,A,persona-claude,tom,ask,"what did i spend on going out in october, melkweg paradiso etc"
+h012,A,persona-claude,marta,ask,"cash at the saturday market, how much per month avg"
+h013,A,persona-claude,tom,ask,did netflix go up in price? check pls
+h014,A,persona-claude,marta,ask,did i spend anything on zara in november
+h015,A,persona-claude,tom,ask,am i spending more on thuisbezorgd than on albert heijn now
+h016,A,persona-claude,marta,record,"just paid 12,40 at cafe gracinha, 2 galao and pastel"
+h017,A,persona-claude,tom,record,"ah 23.15 groceries, paid with debit"
+h018,A,persona-claude,marta,record,bolt home from work 9.80 euro
+h019,A,persona-claude,tom,record,"new running shoes nike 89,99 on the visa"
+h020,B,persona-claude,marta,ask,"How much did I spend in total at cafes between 1 September and 29 November 2026, and was that more or less than over the same three months last year?"
+h021,B,persona-claude,marta,ask,"Excluding rent and all the fixed monthly bills, what was my average monthly spending over the last twelve months, and which month was the most expensive?"
+h022,B,persona-claude,marta,ask,"What did the Barcelona trip in March cost me altogether, including travel, hotel and food, and how much of that went on the Visa card rather than the everyday account?"
+h023,B,persona-claude,marta,ask,"How much have I been paid by Brightside Agency so far this calendar year, and when did the most recent payment arrive?"
+h024,B,persona-claude,marta,ask,"On average, how much cash do I spend at the Saturday market in Campo de Ourique per visit, and how many Saturdays did I actually go in October?"
+h025,B,persona-claude,marta,ask,"How much have I spent on chocolate in the supermarket since the start of the summer, say from 1 June onwards?"
+h026,B,persona-claude,marta,ask,"What did I spend on health and care in 2026, including the new glasses and the dentist in October, and what is that figure without those two one-offs?"
+h027,B,persona-claude,marta,ask,"Did I spend anything at all on Air travel between May and November 2026, or was it €0?"
+h028,B,persona-claude,tom,ask,"What is my average weekly spending on Uber and Bolt combined over the past three months, and has it gone up compared with the three months before that?"
+h029,B,persona-claude,tom,ask,How much of my October salary from Grachtenhuis Marketing was left by the time the November salary came in around the 24th?
+h030,B,persona-claude,tom,ask,"What did I spend on going out in 2026 so far, excluding the Kingsday party tickets, and which venue took the largest share: Melkweg, Paradiso or Pathe Tuschinski?"
+h031,B,persona-claude,tom,ask,"How much did the London trip in April cost in total, and how does that compare with the day out in Haarlem in September?"
+h032,B,persona-claude,tom,ask,"Have I paid any parking fines or bank charges this year, or is that €0?"
+h033,B,persona-claude,tom,ask,"If I cancelled both Spotify and Netflix, roughly how much would I have saved over the last twelve months, and how much would that be per year going forward?"
+h034,B,persona-claude,tom,ask,"Am I on track to spend less on groceries in December than I did in December 2025, and how much did I spend at Albert Heijn versus Dirk last month?"
+h035,B,persona-claude,marta,record,"Just paid €14.60 at Pingo Doce on the everyday account, today 30 November: milk, bread, two yoghurts and a bar of dark chocolate."
+h036,B,persona-claude,marta,record,"Bolt from Graça to Cais do Sodré this evening, €7.85 on the Visa card, please put it under Taxis & rides."
+h037,B,persona-claude,tom,record,"Bought a desk lamp and some storage boxes at IKEA Amsterdam today for €42.97, paid with the everyday account; that's Home supplies, not Gadgets."
+h038,B,persona-claude,tom,record,"Two coffees and a bagel at Bagels & Beans this morning, €11.40 in cash from my wallet, Monday 30 November."
+h039,C,persona-claude,marta,ask,how much I spend in cafes this month? Gracinha and Fabrica together
+h040,C,persona-claude,tom,ask,"how much money i give to albert hein last month, is too much?"
+h041,C,persona-claude,marta,ask,"the barcelona trip, how much it cost me all together? hotel, food, everything"
+h042,C,persona-claude,tom,ask,did i pay netflix already this month or not yet
+h043,C,persona-claude,marta,ask,is it normal i spend more on bolt in winter? show me per month please
+h044,C,persona-claude,tom,ask,"how much i spend on uber in november, i think i took too many"
+h045,C,persona-claude,marta,ask,"how much cash i use in the saturday market in total, since january?"
+h046,C,persona-claude,tom,ask,what is my biggest expense this year apart from the rent?
+h047,C,persona-claude,marta,ask,did Lisboa Design Week pay me already? how much come in from them this year
+h048,C,persona-claude,tom,ask,"how much the london trip was, only the hotel part"
+h049,C,persona-claude,marta,ask,how much i spend on chocolate in pingo doce and lidl? be honest
+h050,C,persona-claude,tom,ask,did i buy anything at ikea in october? i dont remember
+h051,C,persona-claude,marta,ask,"i want to save 200 euro per month, where i can cut? what you think"
+h052,C,persona-claude,tom,ask,"how much i spend on clothes from zalando and weekday this year, and next year will be more or less?"
+h053,C,persona-claude,marta,ask,"the dentist and the glasses, health stuff this year how much total? insurance give back some?"
+h054,C,persona-claude,marta,record,"pingo doce today 23,40 milk bread cheese and some fruit"
+h055,C,persona-claude,tom,record,"just paid kruitvat 8,95 shampoo and toothpaste, with card"
+h056,C,persona-claude,marta,record,"bolt to home 7,80 e, was raining too much"
+h057,C,persona-claude,tom,record,"dirk 31,20 eur groceries for the week, from everyday account"

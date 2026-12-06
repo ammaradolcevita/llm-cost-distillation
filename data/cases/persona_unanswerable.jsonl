@@ -1,0 +1,13 @@
+{"id": "per-h002", "person": "marta", "question": "and last month? feels like more", "reasons": ["needs_conversation"]}
+{"id": "per-h004", "person": "marta", "question": "how much went to pingo doce vs lidl lately", "reasons": ["vague_period"]}
+{"id": "per-h009", "person": "tom", "question": "how much do i have left from salary after rent and bills", "reasons": ["ambiguous"]}
+{"id": "per-h010", "person": "marta", "question": "how much chocolate i bought in the supermarket recently lol", "reasons": ["vague_period"]}
+{"id": "per-h012", "person": "marta", "question": "cash at the saturday market, how much per month avg", "reasons": ["vague_period"]}
+{"id": "per-h015", "person": "tom", "question": "am i spending more on thuisbezorgd than on albert heijn now", "reasons": ["vague_period"]}
+{"id": "per-h021", "person": "marta", "question": "Excluding rent and all the fixed monthly bills, what was my average monthly spending over the last twelve months, and which month was the most expensive?", "reasons": ["ambiguous"]}
+{"id": "per-h028", "person": "tom", "question": "What is my average weekly spending on Uber and Bolt combined over the past three months, and has it gone up compared with the three months before that?", "reasons": ["ambiguous"]}
+{"id": "per-h029", "person": "tom", "question": "How much of my October salary from Grachtenhuis Marketing was left by the time the November salary came in around the 24th?", "reasons": ["ambiguous"]}
+{"id": "per-h032", "person": "tom", "question": "Have I paid any parking fines or bank charges this year, or is that \u20ac0?", "reasons": ["not_in_data"]}
+{"id": "per-h043", "person": "marta", "question": "is it normal i spend more on bolt in winter? show me per month please", "reasons": ["table"]}
+{"id": "per-h049", "person": "marta", "question": "how much i spend on chocolate in pingo doce and lidl? be honest", "reasons": ["vague_period"]}
+{"id": "per-h051", "person": "marta", "question": "i want to save 200 euro per month, where i can cut? what you think", "reasons": ["advice"]}
