@@ -47,6 +47,20 @@ TOOL_DESCRIPTION = (
     "Returns columns and rows, or an error to fix.\n\n" + SCHEMA_CARD
 )
 
+
+def tool_schema() -> dict:
+    """The run_query tool as a JSON schema (provider adapters wrap it in their format)."""
+    return {
+        "name": TOOL_NAME,
+        "description": TOOL_DESCRIPTION,
+        "parameters": {
+            "type": "object",
+            "properties": {"sql": {"type": "string", "description": "one read-only SELECT"}},
+            "required": ["sql"],
+        },
+    }
+
+
 ROLE = """\
 You are the assistant inside a personal expense tracker. The user writes in chat; you work only
 with the facts in their ledger, which you read with the run_query tool (at most {max_calls} calls

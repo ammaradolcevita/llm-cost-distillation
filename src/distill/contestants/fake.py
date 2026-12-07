@@ -27,14 +27,19 @@ class _Fake:
     def __init__(self, cases: list[Any], snapshot_dir: Path) -> None:
         # The fake recognises a case by its whole prompt + the user's words. The words
         # alone are not enough: "...last month?" is asked on several different days.
-        self.cases = {}
+        # A wrapper may add text after the prompt (C3+ examples), so the prompt is
+        # matched by its start.
+        self.cases: dict[str, list[tuple[str, Any]]] = {}
         for c in cases:
             task, words = ("ask", c.question) if hasattr(c, "question") else ("record", c.message)
             db = snapshot_dir / snapshot_name(c.person, c.today)
-            self.cases[(build_system_prompt(task, db, c.today), words)] = c
+            self.cases.setdefault(words, []).append((build_system_prompt(task, db, c.today), c))
 
     def case_for(self, system: str, messages: list[Message]) -> Any:
-        return self.cases[(system, messages[0].text)]
+        for prompt, case in self.cases[messages[0].text]:
+            if system.startswith(prompt):
+                return case
+        raise KeyError(messages[0].text)
 
 
 class PerfectFake(_Fake):
