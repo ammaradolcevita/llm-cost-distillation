@@ -162,6 +162,7 @@ def run(
     limit: int | None,
     max_usd: float | None = None,
     test_set: str = "main",
+    examples: bool = False,
     out_dir: Path = RESULTS_DIR,
 ) -> int:
     """Put the frozen test cases to one model: estimate first, then run under the cap.
@@ -200,10 +201,18 @@ def run(
         print(f"Refused: {reason}.")
         return 1
     model = FAKES[model_name](cases, LEDGER_DIR)
+    if examples:  # C3+: worked examples from training people only
+        from distill.fewshot import WithExamples, ask_examples, record_examples
+
+        if task == "ask":
+            block = ask_examples(load_cases(CASES_DIR / "train.jsonl"), LEDGER_DIR)
+        else:
+            block = record_examples(load_record_cases(CASES_DIR / "record_train.jsonl"))
+        model = WithExamples(model, block)
     cached = None if model_name.startswith("fake") else CachedModel(model, CACHE_DIR)
     budget = Budget(max_usd, price) if max_usd is not None else None
     suffix = "" if test_set == "main" else f"_{test_set}"
-    out = out_dir / f"{model_name}_{task}{suffix}.jsonl"
+    out = out_dir / f"{model.name}_{task}{suffix}.jsonl"
     records = run_cases(cached or model, cases, LEDGER_DIR, out, budget)
     calls = sum(len(r.tool_calls) for r in records)
     print(f"{model.name} on {len(records)} {task.upper()} cases -> {out}")
@@ -310,6 +319,11 @@ def main(argv: list[str] | None = None) -> int:
         choices=["main", "persona"],
         help="main: the generated test set; persona: the hand-labelled one",
     )
+    run_p.add_argument(
+        "--examples",
+        action="store_true",
+        help="add worked examples from training people to the prompt (C3+)",
+    )
     score_p = sub.add_parser("score", help="grade a results file (code only, no model)")
     score_p.add_argument("results", type=Path, help="e.g. results/fake-perfect_ask.jsonl")
     sub.add_parser("report", help="one table of all scored runs (results/report.md)")
@@ -325,7 +339,7 @@ def main(argv: list[str] | None = None) -> int:
     elif args.command == "make-cases":
         return make_cases()
     elif args.command == "run":
-        return run(args.model, args.task, args.limit, args.max_usd, args.test_set)
+        return run(args.model, args.task, args.limit, args.max_usd, args.test_set, args.examples)
     elif args.command == "score":
         return score(args.results)
     elif args.command == "report":
