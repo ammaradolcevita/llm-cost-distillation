@@ -30,7 +30,7 @@ from distill.costs import Budget
 from distill.data.cases import AskCase, snapshot_name
 from distill.data.record_cases import RecordCase
 from distill.prompt import MAX_TOOL_CALLS, PROMPT_VERSION, TOOL_DESCRIPTION, build_system_prompt
-from distill.sandbox import run_query
+from distill.sandbox import QueryResult, run_query
 
 LIMIT_NOTE = (
     f"Refused: the limit of {MAX_TOOL_CALLS} queries is reached. "
@@ -62,6 +62,18 @@ class RunRecord(BaseModel):
     billed_input_tokens: int = 0  # only turns really sent to the model this time
     billed_output_tokens: int = 0
     cached_turns: int = 0
+
+
+def tool_result(r: QueryResult) -> dict[str, Any]:
+    """What a model is sent back after a query: columns + rows, or the error."""
+    if r.ok:
+        return {"columns": r.columns, "rows": r.rows, "truncated": r.truncated}
+    return {"error": r.error}
+
+
+def tool_text(result: dict[str, Any]) -> str:
+    """The exact text a model sees (training data uses the same, so it matches)."""
+    return json.dumps(result, default=str)
 
 
 def _task(case: AskCase | RecordCase) -> tuple[str, str]:
@@ -104,13 +116,9 @@ def run_case(model: Model, case: AskCase | RecordCase, snapshot_dir: Path) -> Ru
             messages.append(Message(role="tool", text=json.dumps({"error": LIMIT_NOTE})))
             continue
         r = run_query(db, turn.sql)
-        result = (
-            {"columns": r.columns, "rows": r.rows, "truncated": r.truncated}
-            if r.ok
-            else {"error": r.error}
-        )
+        result = tool_result(r)
         calls.append(ToolCall(sql=turn.sql, ok=r.ok, result=result))
-        messages.append(Message(role="tool", text=json.dumps(result, default=str)))
+        messages.append(Message(role="tool", text=tool_text(result)))
     return RunRecord(
         case_id=case.id, task=task, model=model.name, prompt_version=PROMPT_VERSION,
         today=case.today, status=status, final_text=final, tool_calls=calls,
