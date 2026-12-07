@@ -139,6 +139,28 @@ RESULTS_DIR = CONFIG_DIR.parent / "results"
 BRIEF_PATH = CONFIG_DIR.parent / "docs" / "human-questions.md"
 
 
+TRAIN_DIR = CONFIG_DIR.parent / "data" / "train"
+
+
+def make_training_data(out_dir: Path = TRAIN_DIR) -> int:
+    """Training cases -> chat examples for the fine-tune (data/train/, git-ignored)."""
+    from distill.data.cases import load_cases
+    from distill.data.record_cases import load_record_cases
+    from distill.training import build, size_estimate, write_jsonl
+
+    ask_path, rec_path = CASES_DIR / "train.jsonl", CASES_DIR / "record_train.jsonl"
+    if not (ask_path.exists() and rec_path.exists()):
+        print("No training cases: run `uv run distill make-cases` first.")
+        return 1
+    train, valid = build(load_cases(ask_path), load_record_cases(rec_path), LEDGER_DIR)
+    write_jsonl(train, out_dir / "train.jsonl")
+    write_jsonl(valid, out_dir / "valid.jsonl")
+    avg, top = size_estimate(train + valid)
+    print(f"Training data -> {out_dir}: {len(train)} train, {len(valid)} valid examples")
+    print(f"  size per example: ~{avg:,} tokens on average, ~{top:,} at most (rough)")
+    return 0
+
+
 def make_human_brief(out: Path = BRIEF_PATH) -> int:
     """The brief for human question writers: Marta and Tom, from their own ledgers."""
     from distill.data.human import HUMAN_TODAY, make_brief
@@ -328,6 +350,7 @@ def main(argv: list[str] | None = None) -> int:
     score_p.add_argument("results", type=Path, help="e.g. results/fake-perfect_ask.jsonl")
     sub.add_parser("report", help="one table of all scored runs (results/report.md)")
     sub.add_parser("make-human-brief", help="the brief for human question writers (docs/)")
+    sub.add_parser("make-training-data", help="chat examples for the fine-tune (data/train/)")
 
     args = parser.parse_args(argv)
     if args.command == "show-config":
@@ -346,6 +369,8 @@ def main(argv: list[str] | None = None) -> int:
         return report()
     elif args.command == "make-human-brief":
         return make_human_brief()
+    elif args.command == "make-training-data":
+        return make_training_data()
     else:
         parser.print_help()
     return 0
