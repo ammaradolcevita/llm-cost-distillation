@@ -28,6 +28,8 @@ data/ledgers/
 # training cases are rebuilt from the seed; the frozen data/cases/test.jsonl IS committed
 data/cases/train.jsonl
 data/cases/record_train.jsonl
+# fine-tuning examples (step 9): rebuilt from the seed with `distill make-training-data`
+data/train/
 *.duckdb
 *.duckdb.wal
 
